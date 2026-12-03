@@ -1,13 +1,14 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { GetServerSideProps } from "next";
 import Head from "next/head";
 import Link from "next/link";
 import { PortalLayout } from "@/components/PortalLayout";
 import { Icon } from "@/components/Icons";
-import { getBaseUrl } from "@/lib/auth";
+import { getRequestBaseUrl } from "@/lib/auth";
 import { getPageAccount, loginRedirect } from "@/lib/page-auth";
 import { getPlan } from "@/lib/plans";
-import type { Account } from "@/lib/repo";
+import { makeAccountSlug } from "@/lib/slug";
+import { updateAccount, type Account } from "@/lib/repo";
 
 function CopyButton({ value, label = "Copiar" }: { value: string; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -31,6 +32,39 @@ function CopyButton({ value, label = "Copiar" }: { value: string; label?: string
   );
 }
 
+const PLATFORMS = [
+  {
+    id: "shopify",
+    label: "Shopify",
+    where: "Tema → Edit code → layout/theme.liquid, antes de </body>",
+    detail: "O script detecta produto, imagem e categoria pelo JSON-LD/Open Graph da página.",
+  },
+  {
+    id: "nuvemshop",
+    label: "Nuvemshop",
+    where: "Layout → layout.tpl, antes de </body>",
+    detail: "Funciona no template global; ele só injeta o botão em páginas de produto.",
+  },
+  {
+    id: "tray",
+    label: "Tray",
+    where: "Layout → layout.twig, antes de </body>",
+    detail: "Funciona no template global; nenhuma configuração por produto.",
+  },
+  {
+    id: "woocommerce",
+    label: "WooCommerce",
+    where: "Aparência → Editor de tema → footer.php, antes de </body>",
+    detail: "Também pode entrar via hook wp_footer no functions.php.",
+  },
+  {
+    id: "generico",
+    label: "Outro / HTML",
+    where: "No template da página de produto ou no layout global, antes de </body>",
+    detail: "Qualquer plataforma que permita colar HTML no produto funciona.",
+  },
+] as const;
+
 export default function IntegracaoPage({
   account: initialAccount,
   baseUrl,
@@ -39,6 +73,7 @@ export default function IntegracaoPage({
   baseUrl: string;
 }) {
   const [account, setAccount] = useState(initialAccount);
+  const [platform, setPlatform] = useState<(typeof PLATFORMS)[number]["id"]>("shopify");
   const [revealed, setRevealed] = useState(false);
   const [rotating, setRotating] = useState(false);
   const [notice, setNotice] = useState("");
@@ -48,48 +83,13 @@ export default function IntegracaoPage({
   const [savingStore, setSavingStore] = useState(false);
 
   const plan = getPlan(account.planId);
-  const maskedKey = useMemo(
-    () => `${account.apiKey.slice(0, 12)}${"•".repeat(18)}${account.apiKey.slice(-4)}`,
-    [account.apiKey]
-  );
+  const slug = account.slug || "sua-loja";
+  const scriptUrl = `${baseUrl}/api/embed/${slug}`;
+  const publicUrl = `${baseUrl}/api/public/${slug}`;
+  const scriptTag = `<script src="${scriptUrl}" async data-usize-embed></script>`;
+  const currentPlatform = PLATFORMS.find((item) => item.id === platform) || PLATFORMS[0];
 
-  const curlSnippet = `curl ${baseUrl}/api/tenant/me \\
-  -H "X-Api-Key: ${account.apiKey}"`;
-
-  const jsSnippet = `const response = await fetch("${baseUrl}/api/tenant/me", {
-  headers: { "X-Api-Key": "SUA_CHAVE_DA_LOJA" },
-});
-
-if (!response.ok) {
-  throw new Error("Não foi possível carregar as tabelas");
-}
-
-const { account, tables } = await response.json();
-// tables: [{ id, name, category, columns, sizes }]`;
-
-  const exampleSnippet = `{
-  "account": {
-    "id": "…",
-    "storeName": "${account.storeName}",
-    "planId": "${account.planId}",
-    "planName": "${plan?.name || account.planId}",
-    "status": "${account.status}",
-    "limits": { "maxTables": ${plan?.maxTables === null ? "null" : plan?.maxTables ?? "null"}, "maxVisits": ${
-      plan?.maxVisits === null ? "null" : plan?.maxVisits ?? "null"
-    } }
-  },
-  "tables": [
-    {
-      "name": "Camisetas básicas",
-      "category": "Blusa / Camiseta",
-      "columns": ["Busto", "Cintura", "Quadril"],
-      "sizes": [
-        { "name": "P", "values": ["88", "70", "96"] },
-        { "name": "M", "values": ["94", "76", "102"] }
-      ]
-    }
-  ]
-}`;
+  const maskedKey = `${account.apiKey.slice(0, 12)}${"•".repeat(18)}${account.apiKey.slice(-4)}`;
 
   async function rotateKey() {
     const confirmed = window.confirm(
@@ -151,8 +151,8 @@ const { account, tables } = await response.json();
       <PortalLayout
         account={account}
         active="/painel/integracao"
-        title="Integração"
-        description="Use a chave da loja para que o provador carregue as tabelas de medidas do seu e-commerce."
+        title="Conectar ao e-commerce"
+        description="Uma tag no layout global. O script encontra o produto sozinho e abre o provador com a tabela certa."
       >
         {notice ? (
           <p className="mb-4 flex items-center gap-2 rounded-xl bg-moss/10 p-3 text-sm text-moss">
@@ -170,18 +170,147 @@ const { account, tables } = await response.json();
         <section className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/40">Chave da loja</p>
-              <h2 className="mt-1 font-display text-lg font-bold">Sua credencial de acesso</h2>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/40">Instalação em 1 linha</p>
+              <h2 className="mt-1 font-display text-xl font-extrabold">Cole no layout da sua loja</h2>
+              <p className="mt-1 max-w-xl text-sm leading-6 text-ink/50">
+                Sem configurar produto por produto. O script lê o JSON-LD, Open Graph e
+                breadcrumb da página de produto, injeta o botão e abre o provador com a
+                tabela da categoria.
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={rotateKey}
-              disabled={rotating}
-              className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-3 py-2 text-xs font-semibold text-ink/60 hover:border-ink/30 hover:text-ink disabled:opacity-50"
+            <span className="rounded-full bg-lime px-3 py-1 text-[11px] font-bold text-ink">
+              Marca: {slug}
+            </span>
+          </div>
+
+          <div className="relative mt-5">
+            <pre className="overflow-x-auto rounded-xl bg-ink p-4 pr-20 font-mono text-[12px] leading-6 text-[#D9FF57]">
+              {scriptTag}
+            </pre>
+            <div className="absolute right-2 top-2">
+              <CopyButton value={scriptTag} label="Copiar tag" />
+            </div>
+          </div>
+
+          <div className="mt-4 flex flex-wrap gap-2">
+            {PLATFORMS.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setPlatform(item.id)}
+                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition ${
+                  platform === item.id
+                    ? "bg-ink text-cream"
+                    : "border border-ink/12 text-ink/55 hover:border-ink/30 hover:text-ink"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 rounded-xl bg-cream/60 p-4">
+            <p className="text-sm font-semibold text-ink">{currentPlatform.label}</p>
+            <p className="mt-1 text-sm leading-6 text-ink/55">{currentPlatform.where}</p>
+            <p className="mt-1 text-xs leading-5 text-ink/40">{currentPlatform.detail}</p>
+          </div>
+
+          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs text-ink/45">
+            <a
+              href={scriptUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-ink underline"
             >
-              <Icon name="refresh" className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
-              Gerar nova chave
-            </button>
+              Abrir o script
+              <Icon name="external" className="h-3.5 w-3.5" />
+            </a>
+            {account.storeUrl ? (
+              <a
+                href={account.storeUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 font-semibold text-ink underline"
+              >
+                Testar na minha loja
+                <Icon name="external" className="h-3.5 w-3.5" />
+              </a>
+            ) : (
+              <Link href="#dados-da-loja" className="font-semibold text-ink underline">
+                Adicionar URL da loja
+              </Link>
+            )}
+          </div>
+        </section>
+
+        <div className="mt-6 grid gap-5 lg:grid-cols-2">
+          <section className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
+            <h2 className="font-display text-lg font-bold">O que o script pega sozinho</h2>
+            <ul className="mt-4 space-y-3 text-sm text-ink/60">
+              {[
+                ["Imagem", "JSON-LD Product, og:image ou seletor do produto"],
+                ["Categoria", "JSON-LD category, breadcrumb ou meta product:category"],
+                ["Produto", "SKU/productID do JSON-LD ou data-product-id"],
+                ["Botão", "Injetado perto do formulário de compra"],
+              ].map(([title, text]) => (
+                <li key={title} className="flex items-start gap-2.5">
+                  <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-lime">
+                    <Icon name="check" className="h-3 w-3" strokeWidth={2.5} />
+                  </span>
+                  <span>
+                    <strong className="text-ink">{title}:</strong> {text}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-4 rounded-xl bg-cream/60 p-3 text-xs leading-5 text-ink/45">
+              Precisa de override? A tag aceita{" "}
+              <code className="font-mono text-[11px]">data-category</code>,{" "}
+              <code className="font-mono text-[11px]">data-image</code>,{" "}
+              <code className="font-mono text-[11px]">data-product-id</code> e{" "}
+              <code className="font-mono text-[11px]">data-target</code>.
+            </p>
+          </section>
+
+          <section className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/40">Endpoint da marca</p>
+                <h2 className="mt-1 font-display text-lg font-bold">Configuração pública</h2>
+              </div>
+              <CopyButton value={publicUrl} label="Copiar URL" />
+            </div>
+            <p className="mt-3 text-sm leading-6 text-ink/50">
+              O app do provador pode buscar as tabelas desta marca sem receber a chave
+              privada. Só dados públicos de catálogo são retornados.
+            </p>
+            <code className="mt-3 block break-all rounded-xl bg-cream/70 p-3 font-mono text-[11px] text-ink/60">
+              GET {publicUrl}
+            </code>
+            <p className="mt-3 text-xs leading-5 text-ink/40">
+              A tag já passa esse endpoint no parâmetro <code className="font-mono">api</code>.
+            </p>
+            <Link
+              href="/painel/medidas"
+              className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-ink underline"
+            >
+              Revisar categorias e tabelas
+              <Icon name="arrow-right" className="h-3.5 w-3.5" />
+            </Link>
+          </section>
+        </div>
+
+        <section className="mt-6 rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/40">Integração avançada</p>
+              <h2 className="mt-1 font-display text-lg font-bold">API server-to-server</h2>
+              <p className="mt-1 text-sm text-ink/50">
+                Use a chave privada só no backend da loja. Não coloque no navegador do
+                consumidor.
+              </p>
+            </div>
+            <ReportLink />
           </div>
 
           <div className="mt-4 flex flex-col gap-2 rounded-xl bg-ink p-4 text-cream sm:flex-row sm:items-center">
@@ -198,101 +327,49 @@ const { account, tables } = await response.json();
                 {revealed ? "Ocultar" : "Mostrar"}
               </button>
               <CopyButton value={account.apiKey} />
+              <button
+                type="button"
+                onClick={rotateKey}
+                disabled={rotating}
+                className="inline-flex items-center gap-1.5 rounded-full border border-cream/20 px-3 py-1.5 text-[11px] font-semibold text-cream/75 hover:bg-cream/5 disabled:opacity-50"
+              >
+                <Icon name="refresh" className={`h-3.5 w-3.5 ${rotating ? "animate-spin" : ""}`} />
+                Rotacionar
+              </button>
             </div>
           </div>
-          <p className="mt-2 text-xs leading-5 text-ink/40">
-            Trate esta chave como uma senha. Ela identifica a sua loja e libera a leitura das
-            tabelas pelo app. Não use no navegador do cliente final: faça a chamada no servidor.
-          </p>
-        </section>
 
-        <div className="mt-6 grid gap-5 lg:grid-cols-2">
-          <section className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
-            <h2 className="font-display text-lg font-bold">1. Endpoint</h2>
-            <p className="mt-1 text-sm leading-6 text-ink/50">
-              Retorne as tabelas para o app do provador. A resposta já vem pronta para
-              usar na recomendação.
-            </p>
-            <div className="mt-4 space-y-2">
-              <div className="rounded-xl border border-ink/10 bg-cream/40 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded bg-[#DDF3CE] px-1.5 py-0.5 text-[10px] font-bold text-[#2F5B1E]">GET</span>
-                  <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink/70">/api/tenant/me</code>
-                  <CopyButton value={`${baseUrl}/api/tenant/me`} />
-                </div>
-              </div>
-              <div className="rounded-xl border border-ink/10 bg-cream/40 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="rounded bg-[#FFE9B0] px-1.5 py-0.5 text-[10px] font-bold text-[#6B4C00]">AUTH</span>
-                  <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink/70">X-Api-Key</code>
-                  <CopyButton value="X-Api-Key" />
-                </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-ink/10 bg-cream/40 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded bg-[#DDF3CE] px-1.5 py-0.5 text-[10px] font-bold text-[#2F5B1E]">GET</span>
+                <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink/70">/api/tenant/me</code>
+                <CopyButton value={`${baseUrl}/api/tenant/me`} />
               </div>
             </div>
-
-            <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.14em] text-ink/40">Exemplo cURL</h3>
-            <div className="relative mt-2">
-              <pre className="overflow-x-auto rounded-xl bg-ink p-3.5 pr-16 font-mono text-[11px] leading-5 text-cream/80">
-                {curlSnippet}
-              </pre>
-              <div className="absolute right-2 top-2">
-                <CopyButton value={curlSnippet} />
+            <div className="rounded-xl border border-ink/10 bg-cream/40 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="rounded bg-[#FFE9B0] px-1.5 py-0.5 text-[10px] font-bold text-[#6B4C00]">AUTH</span>
+                <code className="min-w-0 flex-1 truncate font-mono text-xs text-ink/70">X-Api-Key</code>
+                <CopyButton value="X-Api-Key" />
               </div>
             </div>
-          </section>
+          </div>
 
-          <section className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
-            <h2 className="font-display text-lg font-bold">2. No seu e-commerce</h2>
-            <p className="mt-1 text-sm leading-6 text-ink/50">
-              O app do provador precisa receber a lista de tabelas e as medidas. Faça a
-              chamada no backend e envie os dados para o front-end.
-            </p>
-            <div className="relative mt-4">
-              <pre className="max-h-[320px] overflow-auto rounded-xl bg-ink p-3.5 pr-16 font-mono text-[11px] leading-5 text-cream/80">
-                {jsSnippet}
-              </pre>
-              <div className="absolute right-2 top-2">
-                <CopyButton value={jsSnippet} />
-              </div>
-            </div>
-            <p className="mt-3 text-xs leading-5 text-ink/40">
-              Se você usa Shopify, Nuvemshop, WooCommerce ou Tray, fale com a gente:
-              ajudamos a ligar o provador no tema da sua loja.
-            </p>
-          </section>
-        </div>
-
-        <section className="mt-6 rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
-          <h2 className="font-display text-lg font-bold">Exemplo de resposta</h2>
           <div className="relative mt-3">
-            <pre className="max-h-[360px] overflow-auto rounded-xl bg-[#171713] p-4 pr-16 font-mono text-[11px] leading-5 text-[#C9E7A4]">
-              {exampleSnippet}
+            <pre className="max-h-[220px] overflow-auto rounded-xl bg-ink p-3.5 pr-16 font-mono text-[11px] leading-5 text-cream/80">
+{`curl ${baseUrl}/api/tenant/me \\
+  -H "X-Api-Key: ${account.apiKey}"`}
             </pre>
             <div className="absolute right-2 top-2">
-              <CopyButton value={exampleSnippet} />
+              <CopyButton value={`curl ${baseUrl}/api/tenant/me \\\n  -H "X-Api-Key: ${account.apiKey}"`} />
             </div>
-          </div>
-          <div className="mt-4 grid gap-3 text-xs leading-5 text-ink/45 sm:grid-cols-3">
-            <p>
-              <span className="font-bold text-ink/60">402:</span> assinatura inativa. O app
-              deve esconder o provador.
-            </p>
-            <p>
-              <span className="font-bold text-ink/60">401:</span> chave inválida ou
-              ausente.
-            </p>
-            <p>
-              <span className="font-bold text-ink/60">Cache:</span> guarde por alguns
-              minutos para não chamar a API a cada visita.
-            </p>
           </div>
         </section>
 
-        <section className="mt-6 rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
+        <section id="dados-da-loja" className="mt-6 rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:p-6">
           <h2 className="font-display text-lg font-bold">Dados da loja</h2>
-          <p className="mt-1 text-sm text-ink/50">
-            Usados no painel, nos e-mails e no suporte.
-          </p>
+          <p className="mt-1 text-sm text-ink/50">Usados no painel, nos e-mails e no suporte.</p>
           <form onSubmit={saveStore} className="mt-4 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
             <div>
               <label htmlFor="store-name" className="mb-1.5 block text-xs font-bold uppercase tracking-[0.12em] text-ink/45">
@@ -331,31 +408,42 @@ const { account, tables } = await response.json();
               Salvar
             </button>
           </form>
-        </section>
-
-        <div className="mt-5 flex flex-col gap-2 rounded-2xl border border-ink/10 bg-white/60 p-4 text-xs text-ink/45 sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            Sua API responde em{" "}
-            <a href={`${baseUrl}/api/tenant/me`} target="_blank" rel="noreferrer" className="font-semibold text-ink underline">
-              {baseUrl}/api/tenant/me
-            </a>
+          <p className="mt-3 text-xs leading-5 text-ink/40">
+            Plano atual: <strong className="text-ink/60">{plan?.name || account.planId}</strong> ·
+            marca pública: <strong className="text-ink/60">{slug}</strong>
           </p>
-          <Link href="/painel/medidas" className="font-semibold text-ink underline">
-            Revisar tabelas
-          </Link>
-        </div>
+        </section>
       </PortalLayout>
     </>
   );
 }
 
+function ReportLink() {
+  return (
+    <a
+      href="mailto:contato@usize.app?subject=Integra%C3%A7%C3%A3o%20uSize"
+      className="text-xs font-semibold text-ink/55 underline hover:text-ink"
+    >
+      Precisa de ajuda?
+    </a>
+  );
+}
+
 export const getServerSideProps: GetServerSideProps = async (context) => {
-  const account = await getPageAccount(context);
+  let account = await getPageAccount(context);
   if (!account) return loginRedirect(context);
+
+  if (!account.slug) {
+    account =
+      (await updateAccount(account.id, {
+        slug: makeAccountSlug(account.storeName, account.id),
+      })) || account;
+  }
+
   return {
     props: {
       account,
-      baseUrl: getBaseUrl(),
+      baseUrl: getRequestBaseUrl(context.req),
     },
   };
 };

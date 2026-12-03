@@ -91,7 +91,9 @@ const SCHEMA = [
     updated_at TEXT NOT NULL
   )`,
   `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS mp_payment_id TEXT`,
+  `ALTER TABLE accounts ADD COLUMN IF NOT EXISTS slug TEXT`,
   `CREATE INDEX IF NOT EXISTS idx_accounts_mp ON accounts (mp_preapproval_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_slug ON accounts (slug) WHERE slug IS NOT NULL`,
   `CREATE TABLE IF NOT EXISTS login_tokens (
     token_hash TEXT PRIMARY KEY,
     account_id TEXT NOT NULL,

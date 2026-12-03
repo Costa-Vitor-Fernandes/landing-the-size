@@ -12,6 +12,7 @@ consome essas tabelas pela API do tenant.
 - Tailwind CSS
 - Neon PostgreSQL (contas, assinaturas e tabelas)
 - SDK oficial `mercadopago` (cartão recorrente e Pix avulso)
+- Embed por marca com auto-detecção de produto (JSON-LD/Open Graph)
 - Resend (links de acesso e contato)
 - Deploy na Vercel
 
@@ -67,13 +68,15 @@ pages/
   obrigado.tsx              confirmação/polling
   entrar.tsx                link mágico
   painel/                   visão geral, medidas, integração, assinatura
-  api/                      checkout, auth, tabelas, webhook, tenant
+  api/                      checkout, auth, tabelas, webhook, tenant, embed
 components/                 UI da landing e do painel
 lib/
   plans.ts                  planos e preços
   db.ts / repo.ts           Neon Postgres e repositório
   auth.ts                   JWT, cookies e links mágicos
   mercadopago.ts            SDK oficial, assinatura e webhook
+  embed.ts                  script de embed por marca
+  slug.ts                   slug público da marca
   subscription.ts           regras de acesso e sincronização
   email.ts                  e-mails transacionais
   validation.ts             validação e CSV
