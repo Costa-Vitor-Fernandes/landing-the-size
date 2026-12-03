@@ -37,6 +37,7 @@ npm run lint    # ESLint
 npm run typecheck # TypeScript
 npm test        # testes unitários (tsx + node:test)
 npm run version:next # versão usada pelo CI
+npm run smoke:prod  # checa saúde e rotas da produção
 ```
 
 ## Documentação
