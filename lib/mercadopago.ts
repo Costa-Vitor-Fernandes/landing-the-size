@@ -63,6 +63,15 @@ export interface MPPayment {
   metadata?: Record<string, unknown> | null;
 }
 
+export interface MPPixPayment {
+  id: string;
+  status: string;
+  qrCode: string | null;
+  qrCodeBase64: string | null;
+  ticketUrl: string | null;
+  expiresAt: string | null;
+}
+
 export class MercadoPagoError extends Error {
   status: number;
   body: string;
@@ -215,6 +224,48 @@ export async function getPayment(id: string | number): Promise<MPPayment> {
       preapproval_id: record.preapproval_id ?? null,
       external_reference: record.external_reference ?? null,
       metadata: record.metadata ?? null,
+    };
+  } catch (error) {
+    fail(error);
+  }
+}
+
+export async function createPixPayment(input: {
+  accountId: string;
+  email: string;
+  plan: Plan;
+  baseUrl: string;
+}): Promise<MPPixPayment> {
+  try {
+    const paymentClient = new Payment(sdkConfig());
+    const response = await paymentClient.create({
+      body: {
+        transaction_amount: input.plan.priceCents / 100,
+        description: `uSize ${input.plan.name} - 30 dias`,
+        payment_method_id: "pix",
+        external_reference: input.accountId,
+        notification_url: `${input.baseUrl}/api/webhooks/mercadopago`,
+        date_of_expiration: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+        payer: { email: input.email },
+        metadata: {
+          kind: "pix",
+          account_id: input.accountId,
+          plan_id: input.plan.id,
+        },
+      },
+      requestOptions: {
+        idempotencyKey: `usize-pix-${input.accountId}-${randomUUID()}`,
+      },
+    });
+
+    const data = response.point_of_interaction?.transaction_data;
+    return {
+      id: String(response.id || ""),
+      status: response.status || "pending",
+      qrCode: data?.qr_code || null,
+      qrCodeBase64: data?.qr_code_base64 || null,
+      ticketUrl: data?.ticket_url || null,
+      expiresAt: response.date_of_expiration || null,
     };
   } catch (error) {
     fail(error);

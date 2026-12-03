@@ -10,7 +10,7 @@ import {
   validateTableInput,
 } from "../lib/validation";
 import { verifyWebhookSignature } from "../lib/mercadopago";
-import { hasAccess } from "../lib/subscription";
+import { hasAccess, nextPixPeriodEnd } from "../lib/subscription";
 import { safeNextPath } from "../lib/auth";
 import { toPostgresPlaceholders } from "../lib/db";
 import type { Account } from "../lib/repo";
@@ -26,6 +26,7 @@ function account(overrides: Partial<Account>): Account {
     planId: "pro",
     status: "active",
     mpPreapprovalId: null,
+    mpPaymentId: null,
     mpInitPoint: null,
     currentPeriodEnd: null,
     graceUntil: null,
@@ -129,5 +130,18 @@ test("converte placeholders ? para $n", () => {
   assert.equal(
     toPostgresPlaceholders("UPDATE accounts SET status = ?, updated_at = ? WHERE id = ?"),
     "UPDATE accounts SET status = $1, updated_at = $2 WHERE id = $3"
+  );
+});
+
+test("Pix estende 30 dias a partir do fim vigente", () => {
+  const now = Date.parse("2026-12-03T12:00:00.000Z");
+  assert.equal(
+    nextPixPeriodEnd("2026-12-20T12:00:00.000Z", now),
+    "2027-01-19T12:00:00.000Z"
+  );
+  assert.equal(nextPixPeriodEnd(null, now), "2027-01-02T12:00:00.000Z");
+  assert.equal(
+    nextPixPeriodEnd("2020-01-01T00:00:00.000Z", now),
+    "2027-01-02T12:00:00.000Z"
   );
 });

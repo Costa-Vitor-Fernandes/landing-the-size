@@ -13,6 +13,7 @@ export interface Account {
   planId: PlanId;
   status: AccountStatus;
   mpPreapprovalId: string | null;
+  mpPaymentId: string | null;
   mpInitPoint: string | null;
   currentPeriodEnd: string | null;
   graceUntil: string | null;
@@ -46,7 +47,7 @@ export interface MeasurementTable extends MeasurementTableBody {
 type Row = Record<string, unknown>;
 
 const ACCOUNT_COLUMNS = `id, email, email_normalized, store_name, store_url, plan_id, status,
-  mp_preapproval_id, mp_init_point, current_period_end, grace_until, last_payment_status,
+  mp_preapproval_id, mp_payment_id, mp_init_point, current_period_end, grace_until, last_payment_status,
   api_key, welcome_sent_at, canceled_at, created_at, updated_at`;
 
 function text(value: unknown): string {
@@ -67,6 +68,7 @@ function toAccount(row: Row): Account {
     planId: text(row.plan_id) as PlanId,
     status: text(row.status) as AccountStatus,
     mpPreapprovalId: nullableText(row.mp_preapproval_id),
+    mpPaymentId: nullableText(row.mp_payment_id),
     mpInitPoint: nullableText(row.mp_init_point),
     currentPeriodEnd: nullableText(row.current_period_end),
     graceUntil: nullableText(row.grace_until),
@@ -186,6 +188,7 @@ export type AccountPatch = Partial<{
   planId: PlanId;
   status: AccountStatus;
   mpPreapprovalId: string | null;
+  mpPaymentId: string | null;
   mpInitPoint: string | null;
   currentPeriodEnd: string | null;
   graceUntil: string | null;
@@ -200,6 +203,7 @@ const PATCH_COLUMNS: Record<keyof AccountPatch, string> = {
   planId: "plan_id",
   status: "status",
   mpPreapprovalId: "mp_preapproval_id",
+  mpPaymentId: "mp_payment_id",
   mpInitPoint: "mp_init_point",
   currentPeriodEnd: "current_period_end",
   graceUntil: "grace_until",
