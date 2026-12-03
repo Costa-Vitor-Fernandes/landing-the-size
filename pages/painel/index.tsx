@@ -6,18 +6,20 @@ import { Icon } from "@/components/Icons";
 import { getPageAccount, loginRedirect } from "@/lib/page-auth";
 import { formatBRL, getPlan } from "@/lib/plans";
 import { countTables, type Account } from "@/lib/repo";
-import { accessUntil, hasAccess } from "@/lib/subscription";
+import { accessUntil, hasAccess, isMockPaymentsEnabled } from "@/lib/subscription";
 
 export default function PainelPage({
   account,
   tableCount,
   canEdit,
   accessUntil: until,
+  mockMode,
 }: {
   account: Account;
   tableCount: number;
   canEdit: boolean;
   accessUntil: string | null;
+  mockMode: boolean;
 }) {
   const plan = getPlan(account.planId);
   const limit = plan?.maxTables ?? null;
@@ -74,6 +76,19 @@ export default function PainelPage({
           </Link>
         }
       >
+        {mockMode ? (
+          <div className="mb-5 flex items-start gap-3 rounded-2xl border border-[#8B6B2E]/30 bg-[#FFF8E6] p-4 text-sm text-[#6b4c00]">
+            <Icon name="alert" className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-bold">Modo de teste (preview)</p>
+              <p className="mt-0.5 leading-6">
+                A conta foi ativada sem cobrança real. Use este ambiente para validar o
+                pós-pagamento, as tabelas e a integração. Em produção o pagamento é real.
+              </p>
+            </div>
+          </div>
+        ) : null}
+
         {account.status !== "active" ? (
           <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-[#E8B64B]/40 bg-[#FFF3CE] p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-start gap-3">
@@ -280,6 +295,7 @@ export const getServerSideProps: GetServerSideProps = async (context) => {
       tableCount,
       canEdit: hasAccess(account),
       accessUntil: accessUntil(account),
+      mockMode: isMockPaymentsEnabled(),
     },
   };
 };
