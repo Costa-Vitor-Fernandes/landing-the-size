@@ -17,8 +17,8 @@ module.exports = {
         muted: '#6C6A61',
       },
       fontFamily: {
-        sans: ['var(--font-inter)', 'Arial', 'sans-serif'],
-        display: ['var(--font-display)', 'Arial', 'sans-serif'],
+        sans: ['"Inter Variable"', 'Inter', 'Arial', 'sans-serif'],
+        display: ['"Overpass Variable"', 'Overpass', 'Arial', 'sans-serif'],
       },
       boxShadow: {
         soft: '0 24px 70px -28px rgba(17, 17, 16, 0.28)',
