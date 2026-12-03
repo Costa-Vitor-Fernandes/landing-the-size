@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { ensureSchema, getDb } from "./db";
 import type { PlanId } from "./plans";
+import { makeAccountSlug } from "./slug";
 
 export type AccountStatus = "pending" | "active" | "past_due" | "paused" | "canceled";
 
@@ -10,6 +11,7 @@ export interface Account {
   emailNormalized: string;
   storeName: string;
   storeUrl: string | null;
+  slug: string | null;
   planId: PlanId;
   status: AccountStatus;
   mpPreapprovalId: string | null;
@@ -46,7 +48,7 @@ export interface MeasurementTable extends MeasurementTableBody {
 
 type Row = Record<string, unknown>;
 
-const ACCOUNT_COLUMNS = `id, email, email_normalized, store_name, store_url, plan_id, status,
+const ACCOUNT_COLUMNS = `id, email, email_normalized, store_name, store_url, slug, plan_id, status,
   mp_preapproval_id, mp_payment_id, mp_init_point, current_period_end, grace_until, last_payment_status,
   api_key, welcome_sent_at, canceled_at, created_at, updated_at`;
 
@@ -65,6 +67,7 @@ function toAccount(row: Row): Account {
     emailNormalized: text(row.email_normalized),
     storeName: text(row.store_name),
     storeUrl: nullableText(row.store_url),
+    slug: nullableText(row.slug),
     planId: text(row.plan_id) as PlanId,
     status: text(row.status) as AccountStatus,
     mpPreapprovalId: nullableText(row.mp_preapproval_id),
@@ -148,6 +151,15 @@ export async function findAccountByApiKey(apiKey: string): Promise<Account | nul
   return result.rows[0] ? toAccount(result.rows[0] as Row) : null;
 }
 
+export async function findAccountBySlug(slug: string): Promise<Account | null> {
+  await ensureSchema();
+  const result = await getDb().execute({
+    sql: `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE slug = ? LIMIT 1`,
+    args: [slug],
+  });
+  return result.rows[0] ? toAccount(result.rows[0] as Row) : null;
+}
+
 export async function createAccount(input: {
   email: string;
   storeName: string;
@@ -159,17 +171,19 @@ export async function createAccount(input: {
   const id = newId();
   const email = input.email.trim();
   const emailNormalized = normalizeEmail(email);
+  const slug = makeAccountSlug(input.storeName, id);
 
   await getDb().execute({
     sql: `INSERT INTO accounts
-      (id, email, email_normalized, store_name, store_url, plan_id, status, api_key, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
+      (id, email, email_normalized, store_name, store_url, slug, plan_id, status, api_key, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)`,
     args: [
       id,
       email,
       emailNormalized,
       input.storeName.trim(),
       input.storeUrl?.trim() || null,
+      slug,
       input.planId,
       generateApiKey(),
       now,
@@ -185,6 +199,7 @@ export async function createAccount(input: {
 export type AccountPatch = Partial<{
   storeName: string;
   storeUrl: string | null;
+  slug: string | null;
   planId: PlanId;
   status: AccountStatus;
   mpPreapprovalId: string | null;
@@ -200,6 +215,7 @@ export type AccountPatch = Partial<{
 const PATCH_COLUMNS: Record<keyof AccountPatch, string> = {
   storeName: "store_name",
   storeUrl: "store_url",
+  slug: "slug",
   planId: "plan_id",
   status: "status",
   mpPreapprovalId: "mp_preapproval_id",

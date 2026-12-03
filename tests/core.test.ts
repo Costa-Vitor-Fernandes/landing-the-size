@@ -13,6 +13,7 @@ import { verifyWebhookSignature } from "../lib/mercadopago";
 import { hasAccess, nextPixPeriodEnd } from "../lib/subscription";
 import { safeNextPath } from "../lib/auth";
 import { toPostgresPlaceholders } from "../lib/db";
+import { makeAccountSlug, slugify } from "../lib/slug";
 import type { Account } from "../lib/repo";
 
 function account(overrides: Partial<Account>): Account {
@@ -28,6 +29,7 @@ function account(overrides: Partial<Account>): Account {
     mpPreapprovalId: null,
     mpPaymentId: null,
     mpInitPoint: null,
+    slug: null,
     currentPeriodEnd: null,
     graceUntil: null,
     lastPaymentStatus: null,
@@ -144,4 +146,13 @@ test("Pix estende 30 dias a partir do fim vigente", () => {
     nextPixPeriodEnd("2020-01-01T00:00:00.000Z", now),
     "2027-01-02T12:00:00.000Z"
   );
+});
+
+test("slug de marca é estável, sem acentos e único pelo id", () => {
+  assert.equal(slugify("Ateliê Maré"), "atelie-mare");
+  assert.equal(
+    makeAccountSlug("Ateliê Maré", "12345678-abcd-efgh"),
+    "atelie-mare-123456"
+  );
+  assert.equal(makeAccountSlug("  ", "abcdef12"), "loja-abcdef");
 });

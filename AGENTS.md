@@ -39,6 +39,8 @@ pages/
     account/{update,rotate-key}.ts
     subscription/cancel.ts
     tenant/me.ts                API pública por X-Api-Key
+    public/[slug].ts            configuração pública da marca
+    embed/[slug].ts             script de embed por marca
     webhooks/mercadopago.ts     sincronização + validação HMAC
     sendEmail.tsx               contato LGPD
 components/
@@ -50,11 +52,14 @@ lib/
   db.ts / repo.ts   Neon Postgres e repositório
   auth.ts           JWT, cookies, link mágico, base URL
   mercadopago.ts    SDK oficial, preapproval, Pix, pagamentos e webhook
+  embed.ts          gerador do script de embed por marca
+  slug.ts           slug público da marca
   subscription.ts   hasAccess, sync, cancelamento, mock
   email.ts          templates Resend
   validation.ts     validação, CSV e sanitização
   page-auth.ts      guarda de SSR do painel
 docs/SAAS.md        operação, configuração e runbook
+docs/EMBED.md       guia de instalação por plataforma
 scripts/            CI, versionamento e ignore-build da Vercel
 .github/workflows/  validação de PR, versão e release
 ```
@@ -83,7 +88,8 @@ DATABASE_URL=postgresql://...
 POSTGRES_URL=
 MERCADOPAGO_ACCESS_TOKEN=
 MERCADOPAGO_WEBHOOK_SECRET=
-PAYMENTS_MOCK=1        # somente desenvolvimento
+PAYMENTS_MOCK=1        # somente desenvolvimento/preview
+USIZE_APP_URL=https://the-size-picker.vercel.app
 RESEND_API_KEY=
 EMAIL_FROM=
 CONTACT_EMAIL=

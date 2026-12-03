@@ -129,6 +129,20 @@ export function getBaseUrl(): string {
   return "http://localhost:3000";
 }
 
+/** URL do deployment atual, útil para embeds e links de preview. */
+export function getRequestBaseUrl(req: {
+  headers: Record<string, string | string[] | undefined>;
+}): string {
+  const rawHost = req.headers["x-forwarded-host"] || req.headers.host;
+  const host = Array.isArray(rawHost) ? rawHost[0] : rawHost;
+  if (!host) return getBaseUrl();
+  const forwarded = req.headers["x-forwarded-proto"];
+  const proto =
+    (Array.isArray(forwarded) ? forwarded[0] : forwarded) ||
+    (host.includes("localhost") || host.startsWith("127.") ? "http" : "https");
+  return `${proto}://${host}`.replace(/\/+$/, "");
+}
+
 export function getRequestIp(req: NextApiRequest): string {
   const forwarded = req.headers["x-forwarded-for"];
   if (typeof forwarded === "string" && forwarded.length > 0) {

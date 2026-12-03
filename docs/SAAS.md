@@ -113,7 +113,28 @@ O Pix é um pagamento avulso, não uma assinatura recorrente:
 Pix não renova sozinho. No vencimento, o lojista precisa gerar outro Pix ou migrar
 para o cartão recorrente.
 
-## 5. Variáveis de ambiente
+## 5. Embed por marca
+
+Cada conta tem um slug público (ex.: `atelie-mare-a1b2c3`) e ganha dois endpoints:
+
+- `GET /api/embed/{slug}` — script JavaScript de uma linha para a loja;
+- `GET /api/public/{slug}` — configuração pública (marcas, categorias e tabelas).
+
+Instalação na loja:
+
+```html
+<script src="https://SEU_DOMINIO/api/embed/SUA-MARCA" async data-usize-embed></script>
+```
+
+O script só injeta o botão em páginas de produto, detecta imagem/categoria/produto
+via JSON-LD, Open Graph, breadcrumb e seletores comuns, abre o provador em modal e
+funciona com navegação SPA. Overrides opcionais: `data-category`, `data-image`,
+`data-product-id`, `data-target`, `data-position`.
+
+O endpoint público não exige a chave privada e retorna apenas dados de catálogo;
+não retorna e-mail, chave de API ou cobrança. Guia completo: [`docs/EMBED.md`](EMBED.md).
+
+## 6. Variáveis de ambiente
 
 Copie `.env.example` para `.env.local` e preencha:
 
@@ -126,7 +147,8 @@ Copie `.env.example` para `.env.local` e preencha:
 | `POSTGRES_URL` | alternativa | aceita se `DATABASE_URL` não existir |
 | `MERCADOPAGO_ACCESS_TOKEN` | sim | API do Mercado Pago (SDK oficial) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | sim | valida assinatura do webhook |
-| `PAYMENTS_MOCK` | **não** | `1` só em desenvolvimento |
+| `PAYMENTS_MOCK` | **não** | `1` só em desenvolvimento/preview |
+| `USIZE_APP_URL` | sim | URL do app do provador usado no iframe do embed |
 | `RESEND_API_KEY` | sim | e-mails de acesso/contato |
 | `EMAIL_FROM` | sim | remetente verificado no Resend |
 | `CONTACT_EMAIL` | sim | recebe contatos e avisos de venda |
@@ -144,7 +166,7 @@ openssl rand -base64 32
 > versão e release. Se você trocar para deploy via GitHub Actions, será preciso
 > um workflow próprio com `VERCEL_TOKEN` e sincronização de env.
 
-## 6. Banco de dados
+## 7. Banco de dados
 
 Tabelas criadas automaticamente na primeira operação:
 
@@ -177,7 +199,7 @@ DATABASE_URL=postgresql://usuario:senha@host/banco?sslmode=require
 As variáveis `POSTGRES_URL`, `NEON_DATABASE_URL` e `POSTGRES_URL_NON_POOLING`
 também são aceitas como fallback.
 
-## 7. Desenvolvimento local
+## 8. Desenvolvimento local
 
 ```bash
 cp .env.example .env.local
@@ -203,7 +225,7 @@ devolve `devLink` no JSON (apenas em desenvolvimento). Para testar o fluxo real 
 Mercado Pago localmente, use um túnel HTTPS (ngrok/cloudflared) e configure o webhook
 com a URL pública.
 
-## 8. Rotas
+## 9. Rotas
 
 ### Páginas
 
@@ -227,6 +249,8 @@ com a URL pública.
 | GET | `/api/checkout/status` | cookie de checkout/sessão | status real da assinatura no cartão |
 | POST | `/api/checkout/pix` | pública + rate limit | cria conta e cobrança Pix |
 | GET | `/api/checkout/pix/status` | cookie de checkout/sessão | consulta/ativa Pix |
+| GET | `/api/public/:slug` | pública | configuração pública da marca |
+| GET | `/api/embed/:slug` | pública | script de embed por marca |
 | POST | `/api/auth/request-link` | pública + rate limit | envia link mágico |
 | GET | `/api/auth/verify?token=` | token | consome link e cria sessão |
 | POST | `/api/auth/logout` | sessão | encerra sessão |
@@ -274,7 +298,7 @@ A API retorna `401` para chave inválida, `402` para assinatura inativa e
 `Cache-Control: no-store`. Faça a chamada no servidor da loja e mantenha a chave
 fora do navegador do consumidor final.
 
-## 9. Runbook
+## 10. Runbook
 
 ### Cliente pagou e não recebeu acesso
 
@@ -315,7 +339,7 @@ de criar outra. Contas `past_due` ou `paused` são bloqueadas com HTTP 409 e ori
 ao suporte: recriar a assinatura nesses casos poderia gerar cobrança duplicada se a
 antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 
-## 10. Checklist de produção
+## 11. Checklist de produção
 
 - [ ] `AUTH_SECRET` forte e exclusivo
 - [ ] `DATABASE_URL` do Neon configurada (Production e Preview)
@@ -332,7 +356,7 @@ antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 - [ ] Backup/export do Neon agendado
 - [ ] Política de privacidade e termos revisados juridicamente
 
-## 11. Limitações conhecidas
+## 12. Limitações conhecidas
 
 - O link mágico é a única forma de acesso; não há senha nem 2FA.
 - Pix é avulso (30 dias) e não renova automaticamente; o cartão é a única recorrência.
