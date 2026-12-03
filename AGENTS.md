@@ -96,6 +96,7 @@ CONTACT_EMAIL=
 - `npm run typecheck` — TypeScript sem emitir
 - `npm test` — testes de planos, validação, webhook, acesso e repositório
 - `npm run version:next` — cálculo de versão do CI
+- `npm run smoke:prod` — checa health e rotas da produção
 
 ## CI
 
