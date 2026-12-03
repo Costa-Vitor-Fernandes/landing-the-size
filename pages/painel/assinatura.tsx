@@ -28,6 +28,7 @@ export default function AssinaturaPage({
   const plan = getPlan(account.planId);
   const active = account.status === "active";
   const mock = account.mpPreapprovalId?.startsWith("mock_");
+  const isPix = Boolean(account.mpPaymentId) && !account.mpPreapprovalId;
 
   async function cancel() {
     const confirmed = window.confirm(
@@ -100,10 +101,12 @@ export default function AssinaturaPage({
               <span className="font-display text-4xl font-extrabold tracking-tight">
                 {plan ? formatBRL(plan.priceCents) : "—"}
               </span>
-              <span className="pb-1 text-sm text-ink/40">/mês</span>
+              <span className="pb-1 text-sm text-ink/40">{isPix ? "/30 dias" : "/mês"}</span>
             </div>
             <p className="mt-1 text-xs text-ink/40">
-              Cobrança recorrente no cartão via Mercado Pago · sem fidelidade
+              {isPix
+                ? "Pagamento único via Pix · 30 dias · sem renovação automática"
+                : "Cobrança recorrente no cartão via Mercado Pago · sem fidelidade"}
             </p>
 
             <ul className="mt-5 space-y-2.5 text-sm text-ink/65">
@@ -144,7 +147,7 @@ export default function AssinaturaPage({
               <div className="flex items-start justify-between gap-4 border-b border-ink/8 pb-3">
                 <dt className="text-ink/45">Próxima cobrança</dt>
                 <dd className="text-right font-semibold">
-                  {active && account.currentPeriodEnd ? formatDate(account.currentPeriodEnd) : "—"}
+                  {isPix ? "— (Pix não renova)" : active && account.currentPeriodEnd ? formatDate(account.currentPeriodEnd) : "—"}
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-4 border-b border-ink/8 pb-3">
@@ -154,7 +157,7 @@ export default function AssinaturaPage({
               <div className="flex items-start justify-between gap-4 border-b border-ink/8 pb-3">
                 <dt className="text-ink/45">Meio de pagamento</dt>
                 <dd className="text-right font-semibold">
-                  {mock ? "Simulado (desenvolvimento)" : "Cartão via Mercado Pago"}
+                  {mock ? "Simulado (desenvolvimento)" : isPix ? "Pix (30 dias)" : "Cartão via Mercado Pago"}
                 </dd>
               </div>
               <div className="flex items-start justify-between gap-4">
@@ -163,7 +166,7 @@ export default function AssinaturaPage({
               </div>
             </dl>
 
-            {active ? (
+            {active && !isPix ? (
               <button
                 type="button"
                 onClick={() => void cancel()}
@@ -176,9 +179,12 @@ export default function AssinaturaPage({
             ) : null}
 
             <p className="mt-3 text-[11px] leading-5 text-ink/40">
-              O cancelamento vale para as próximas cobranças. Você continua com acesso
-              até {until ? formatDate(until) : "o fim do período pago"}. Dúvidas sobre a
-              cobrança?{" "}
+              {isPix
+                ? `Este acesso foi pago via Pix e vale até ${until ? formatDate(until) : "o fim do período"}. Pix não renova automaticamente; gere outro para continuar.`
+                : `O cancelamento vale para as próximas cobranças. Você continua com acesso até ${
+                    until ? formatDate(until) : "o fim do período pago"
+                  }.`}{" "}
+              Dúvidas sobre a cobrança?{" "}
               <a href="mailto:contato@usize.app" className="underline">
                 fale com a gente
               </a>
@@ -189,12 +195,23 @@ export default function AssinaturaPage({
 
         <section className="mt-5 rounded-[22px] border border-ink/10 bg-white/60 p-5 text-sm leading-6 text-ink/50">
           <h2 className="font-display text-base font-bold text-ink">Como funciona a cobrança</h2>
-          <p className="mt-2">
-            A assinatura é mensal e renovada automaticamente no cartão cadastrado no
-            Mercado Pago. Você pode cancelar quando quiser; não há multa nem fidelidade.
-            Se o pagamento falhar, avisamos por e-mail e mantemos um prazo de tolerância
-            antes de bloquear a edição das tabelas.
-          </p>
+          {isPix ? (
+            <p className="mt-2">
+              Este acesso foi comprado via Pix e vale por 30 dias, sem renovação
+              automática. Para continuar depois do vencimento, gere um novo Pix em
+              <Link href="/assinar" className="mx-1 font-semibold underline">
+                /assinar
+              </Link>
+              ou mude para o cartão recorrente.
+            </p>
+          ) : (
+            <p className="mt-2">
+              A assinatura é mensal e renovada automaticamente no cartão cadastrado no
+              Mercado Pago. Você pode cancelar quando quiser; não há multa nem fidelidade.
+              Se o pagamento falhar, avisamos por e-mail e mantemos um prazo de tolerância
+              antes de bloquear a edição das tabelas.
+            </p>
+          )}
         </section>
       </PortalLayout>
     </>

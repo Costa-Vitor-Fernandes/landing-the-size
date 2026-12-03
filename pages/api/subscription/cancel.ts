@@ -26,6 +26,12 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
     });
   }
 
+  if (account.mpPaymentId && !account.mpPreapprovalId) {
+    return res.status(409).json({
+      error: "Este acesso foi pago via Pix e não é uma assinatura recorrente. Não há cobrança futura para cancelar.",
+    });
+  }
+
   if (!account.mpPreapprovalId?.startsWith("mock_") && !isMercadoPagoConfigured()) {
     return res.status(503).json({
       error: "Não foi possível cancelar agora. Fale com o suporte.",
