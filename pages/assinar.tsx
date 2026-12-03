@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { GetServerSideProps } from "next";
 import Head from "next/head";
 import Link from "next/link";
 import { useRouter } from "next/router";
@@ -7,6 +8,7 @@ import { Icon } from "@/components/Icons";
 import { PixModal } from "@/components/PixModal";
 import { formatBRL, getPlan, PLAN_LIST, type PlanId } from "@/lib/plans";
 import type { MPPixPayment } from "@/lib/mercadopago";
+import { isMockPaymentsEnabled } from "@/lib/subscription";
 
 interface FormState {
   storeName: string;
@@ -17,7 +19,7 @@ interface FormState {
 
 const INITIAL: FormState = { storeName: "", email: "", storeUrl: "", consent: false };
 
-export default function AssinarPage() {
+export default function AssinarPage({ mockMode = false }: { mockMode?: boolean }) {
   const router = useRouter();
   const queryPlan = typeof router.query.plano === "string" ? router.query.plano : "pro";
   const selectedFromQuery = getPlan(queryPlan)?.id ?? "pro";
@@ -29,6 +31,7 @@ export default function AssinarPage() {
   const [notice, setNotice] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<"card" | "pix">("card");
   const [pix, setPix] = useState<MPPixPayment | null>(null);
+  const [activating, setActivating] = useState(false);
 
   useEffect(() => {
     const next = getPlan(router.query.plano);
@@ -39,6 +42,27 @@ export default function AssinarPage() {
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function activatePreview() {
+    setActivating(true);
+    setError("");
+    try {
+      const response = await fetch("/api/preview/activate", { method: "POST" });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        redirectUrl?: string;
+      };
+      if (!response.ok || !data.redirectUrl) {
+        setError(data.error || "Não foi possível ativar a conta de teste.");
+        return;
+      }
+      await router.push(data.redirectUrl);
+    } catch {
+      setError("Falha de conexão ao ativar a conta de teste.");
+    } finally {
+      setActivating(false);
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -135,6 +159,25 @@ export default function AssinarPage() {
             Escolha o plano, preencha os dados da loja e pague no cartão ou via Pix. Você
             recebe um link de acesso por e-mail para cadastrar suas tabelas de medidas.
           </p>
+
+          {mockMode ? (
+            <div className="mt-5 rounded-2xl border border-[#8B6B2E]/30 bg-[#FFF8E6] p-4 text-sm text-[#6b4c00]">
+              <p className="font-bold">Modo de teste (preview)</p>
+              <p className="mt-1 leading-6">
+                Este ambiente não cobra nada. Use o atalho abaixo para simular um pagamento
+                aprovado e abrir o painel imediatamente.
+              </p>
+              <button
+                type="button"
+                onClick={() => void activatePreview()}
+                disabled={activating}
+                className="mt-3 inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-ink px-5 py-2 text-xs font-bold text-cream disabled:opacity-50"
+              >
+                {activating ? <Icon name="loader" className="h-4 w-4 animate-spin" /> : null}
+                Ativar conta de teste agora
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <form onSubmit={handleSubmit} className="mt-10 grid gap-6 lg:grid-cols-[1.25fr_0.75fr]">
@@ -410,3 +453,7 @@ export default function AssinarPage() {
     </div>
   );
 }
+
+export const getServerSideProps: GetServerSideProps = async () => {
+  return { props: { mockMode: isMockPaymentsEnabled() } };
+};
