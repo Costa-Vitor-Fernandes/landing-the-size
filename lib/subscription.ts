@@ -7,6 +7,7 @@ import {
   mapPreapprovalStatus,
   preapprovalPeriodEnd,
   type MPAuthorizedPayment,
+  type MPPayment,
   type MPPreapproval,
 } from "./mercadopago";
 import { getPlan } from "./plans";
@@ -103,6 +104,74 @@ export async function syncAccountFromMercadoPago(account: Account): Promise<Acco
   const preapproval = await getPreapproval(account.mpPreapprovalId);
   const synced = await syncPreapproval(preapproval);
   return synced || account;
+}
+
+export const PIX_ACCESS_DAYS = 30;
+
+export function nextPixPeriodEnd(currentPeriodEnd: string | null, now = Date.now()): string {
+  const current = currentPeriodEnd ? Date.parse(currentPeriodEnd) : NaN;
+  const base = Number.isFinite(current) && current > now ? current : now;
+  return new Date(base + PIX_ACCESS_DAYS * 24 * 60 * 60 * 1000).toISOString();
+}
+
+/**
+ * Pix é pagamento avulso: libera 30 dias de acesso e não renova sozinho.
+ * O mesmo payment id pode chegar por webhook e por polling; a checagem de
+ * mpPaymentId evita estender o período duas vezes.
+ */
+export async function syncPixPayment(payment: MPPayment): Promise<Account | null> {
+  const accountId =
+    payment.external_reference ||
+    (typeof payment.metadata?.account_id === "string" ? payment.metadata.account_id : "");
+  if (!accountId) return null;
+
+  const account = await findAccountById(accountId);
+  if (!account) return null;
+
+  const paymentId = String(payment.id);
+  const status = (payment.status || "").toLowerCase();
+
+  if (status === "approved" || status === "accredited") {
+    if (
+      account.status === "active" &&
+      account.mpPaymentId === paymentId &&
+      account.lastPaymentStatus === "pix_approved"
+    ) {
+      return account;
+    }
+
+    let updated = await updateAccount(account.id, {
+      status: "active",
+      currentPeriodEnd: nextPixPeriodEnd(account.currentPeriodEnd),
+      mpPaymentId: paymentId,
+      mpPreapprovalId: null,
+      mpInitPoint: null,
+      lastPaymentStatus: "pix_approved",
+      graceUntil: null,
+      canceledAt: null,
+    });
+    if (!updated) return null;
+
+    if (!updated.welcomeSentAt) {
+      const login = await issueLoginLink(updated, "/painel/medidas", true);
+      if (login.sent || !process.env.RESEND_API_KEY) {
+        updated =
+          (await updateAccount(updated.id, { welcomeSentAt: new Date().toISOString() })) ||
+          updated;
+      }
+      void sendSubscriptionNotification(updated);
+    }
+
+    return updated;
+  }
+
+  if (
+    ["rejected", "cancelled", "canceled", "refunded", "charged_back", "failed"].includes(status)
+  ) {
+    return updateAccount(account.id, { lastPaymentStatus: status });
+  }
+
+  return updateAccount(account.id, { lastPaymentStatus: status || "pix_pending" });
 }
 
 export async function syncAuthorizedPayment(

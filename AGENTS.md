@@ -9,7 +9,7 @@ cadastrar tabelas de medidas. O e-commerce consome as tabelas pela API do tenant
 - Next.js 15.5 (Pages Router), React 19, TypeScript
 - Tailwind CSS 3.4
 - Neon PostgreSQL (`@neondatabase/serverless`) para contas, assinaturas e tabelas
-- SDK oficial `mercadopago` (Checkout Pro / preapproval recorrente)
+- SDK oficial `mercadopago` (Checkout Pro, preapproval recorrente e Pix avulso)
 - Resend (links de acesso, contato e avisos)
 - `jose` para sessão JWT assinada
 - Deploy: Vercel
@@ -32,6 +32,8 @@ pages/
   api/
     checkout.ts                 cria conta + preapproval
     checkout/status.ts          status e liberação de sessão
+    checkout/pix.ts             cria conta + cobrança Pix
+    checkout/pix/status.ts      polling/ativação do Pix
     auth/{request-link,verify,logout}.ts
     tables/{index,[id]}.ts      CRUD autenticado
     account/{update,rotate-key}.ts
@@ -47,7 +49,7 @@ lib/
   plans.ts          planos, preços e limites
   db.ts / repo.ts   Neon Postgres e repositório
   auth.ts           JWT, cookies, link mágico, base URL
-  mercadopago.ts    SDK oficial, preapproval, pagamentos, assinatura de webhook
+  mercadopago.ts    SDK oficial, preapproval, Pix, pagamentos e webhook
   subscription.ts   hasAccess, sync, cancelamento, mock
   email.ts          templates Resend
   validation.ts     validação, CSV e sanitização

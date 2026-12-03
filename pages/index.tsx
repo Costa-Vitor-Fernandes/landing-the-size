@@ -439,7 +439,8 @@ export default function Home() {
               Um plano para cada fase da loja.
             </h2>
             <p className="mt-4 text-base leading-7 text-ink/55">
-              Assinatura mensal no cartão, sem taxa de instalação e sem fidelidade.
+              Assinatura mensal no cartão ou Pix avulso de 30 dias, sem taxa de
+              instalação e sem fidelidade.
               Cancele quando quiser.
             </p>
           </div>

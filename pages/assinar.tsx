@@ -4,7 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/router";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Icon } from "@/components/Icons";
+import { PixModal } from "@/components/PixModal";
 import { formatBRL, getPlan, PLAN_LIST, type PlanId } from "@/lib/plans";
+import type { MPPixPayment } from "@/lib/mercadopago";
 
 interface FormState {
   storeName: string;
@@ -25,6 +27,8 @@ export default function AssinarPage() {
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "pix">("card");
+  const [pix, setPix] = useState<MPPixPayment | null>(null);
 
   useEffect(() => {
     const next = getPlan(router.query.plano);
@@ -45,7 +49,8 @@ export default function AssinarPage() {
     setNotice("");
 
     try {
-      const response = await fetch("/api/checkout", {
+      const endpoint = paymentMethod === "pix" ? "/api/checkout/pix" : "/api/checkout";
+      const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -63,6 +68,7 @@ export default function AssinarPage() {
         redirectUrl?: string;
         alreadySubscribed?: boolean;
         devLink?: string;
+        pix?: MPPixPayment;
       } = {};
       try {
         data = text ? JSON.parse(text) : {};
@@ -97,6 +103,12 @@ export default function AssinarPage() {
         return;
       }
 
+      if (data.pix) {
+        setPix(data.pix);
+        setStatus("idle");
+        return;
+      }
+
       setError("Pagamento indisponível no momento. Tente novamente.");
       setStatus("error");
     } catch {
@@ -120,8 +132,8 @@ export default function AssinarPage() {
             Em poucos minutos, sua loja com provador virtual.
           </h1>
           <p className="mt-4 text-base leading-7 text-ink/60">
-            Escolha o plano, preencha os dados da loja e pague com cartão. Você recebe
-            um link de acesso por e-mail para cadastrar suas tabelas de medidas.
+            Escolha o plano, preencha os dados da loja e pague no cartão ou via Pix. Você
+            recebe um link de acesso por e-mail para cadastrar suas tabelas de medidas.
           </p>
         </div>
 
@@ -160,6 +172,45 @@ export default function AssinarPage() {
                     </button>
                   );
                 })}
+              </div>
+
+              <div className="mt-6 border-t border-ink/8 pt-5">
+                <p className="text-xs font-bold uppercase tracking-[0.14em] text-ink/45">
+                  Forma de pagamento
+                </p>
+                <div className="mt-2 grid grid-cols-2 gap-2 rounded-2xl bg-cream/60 p-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("card")}
+                    aria-pressed={paymentMethod === "card"}
+                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                      paymentMethod === "card"
+                        ? "bg-white text-ink shadow-card"
+                        : "text-ink/50 hover:text-ink"
+                    }`}
+                  >
+                    <Icon name="card" className="h-4 w-4" />
+                    Cartão recorrente
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPaymentMethod("pix")}
+                    aria-pressed={paymentMethod === "pix"}
+                    className={`flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold transition ${
+                      paymentMethod === "pix"
+                        ? "bg-white text-ink shadow-card"
+                        : "text-ink/50 hover:text-ink"
+                    }`}
+                  >
+                    <Icon name="sparkles" className="h-4 w-4" />
+                    Pix (30 dias)
+                  </button>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-ink/40">
+                  {paymentMethod === "pix"
+                    ? "Pix é pagamento avulso: libera 30 dias e não renova automaticamente."
+                    : "Cobrança mensal automática no cartão, com cancelamento pelo painel."}
+                </p>
               </div>
             </section>
 
@@ -240,8 +291,9 @@ export default function AssinarPage() {
                   <Link href="/politica-de-privacidade" target="_blank" className="font-semibold underline">
                     Política de Privacidade
                   </Link>
-                  . Autorizo a cobrança mensal do plano escolhido e o tratamento dos meus
-                  dados para a prestação do serviço.
+                  . Autorizo a cobrança do plano escolhido (mensal no cartão ou
+                  avulsa via Pix por 30 dias) e o tratamento dos meus dados para a
+                  prestação do serviço.
                 </span>
               </label>
 
@@ -263,18 +315,22 @@ export default function AssinarPage() {
                 {status === "loading" ? (
                   <>
                     <Icon name="loader" className="h-4 w-4 animate-spin" />
-                    Abrindo o pagamento…
+                    {paymentMethod === "pix" ? "Gerando Pix…" : "Abrindo o pagamento…"}
                   </>
                 ) : (
                   <>
-                    Ir para o pagamento seguro
+                    {paymentMethod === "pix"
+                      ? `Gerar Pix de ${plan ? formatBRL(plan.priceCents) : ""}`
+                      : "Ir para o pagamento seguro"}
                     <Icon name="arrow-right" className="h-4 w-4" />
                   </>
                 )}
               </button>
               <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-[11px] text-ink/40">
                 <Icon name="lock" className="h-3.5 w-3.5" />
-                Pagamento processado pelo Mercado Pago. Não armazenamos dados do cartão.
+                {paymentMethod === "pix"
+                  ? "Pix processado pelo Mercado Pago. O QR Code vale por 30 minutos."
+                  : "Pagamento processado pelo Mercado Pago. Não armazenamos dados do cartão."}
               </p>
             </section>
           </div>
@@ -288,7 +344,9 @@ export default function AssinarPage() {
                   <span className="font-display text-3xl font-extrabold tracking-tight">
                     {plan ? formatBRL(plan.priceCents) : "—"}
                   </span>
-                  <span className="text-sm text-cream/50">/mês</span>
+                  <span className="text-sm text-cream/50">
+                    {paymentMethod === "pix" ? "/30 dias" : "/mês"}
+                  </span>
                 </p>
               </div>
               <p className="mt-1 text-sm text-cream/65">{plan?.tagline}</p>
@@ -315,7 +373,9 @@ export default function AssinarPage() {
                 </li>
                 <li className="flex items-center gap-2">
                   <Icon name="refresh" className="h-4 w-4 text-lime" />
-                  Sem fidelidade: cancele quando quiser
+                  {paymentMethod === "pix"
+                    ? "Pix: 30 dias, sem renovação automática"
+                    : "Sem fidelidade: cancele quando quiser"}
                 </li>
                 <li className="flex items-center gap-2">
                   <Icon name="mail" className="h-4 w-4 text-lime" />
@@ -337,6 +397,16 @@ export default function AssinarPage() {
           </aside>
         </form>
       </main>
+
+      {pix && plan ? (
+        <PixModal
+          pix={pix}
+          email={form.email}
+          planName={plan.name}
+          amount={formatBRL(plan.priceCents)}
+          onClose={() => setPix(null)}
+        />
+      ) : null}
     </div>
   );
 }

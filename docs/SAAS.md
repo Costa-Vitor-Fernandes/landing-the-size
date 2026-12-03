@@ -5,14 +5,18 @@ provisionamento de lojas, painel e API de tabelas de medidas.
 
 ## 1. Visão geral
 
-O uSize é vendido como assinatura mensal self-serve:
+O uSize é vendido como assinatura mensal self-serve, com duas formas de pagamento:
+
+- **Cartão recorrente** via Checkout Pro/preapproval.
+- **Pix avulso** de 30 dias, sem renovação automática, com QR Code gerado na
+  própria página de checkout.
 
 - **Landing** (`/`) apresenta o produto e os planos.
-- **Checkout** (`/assinar`) cria a conta e a assinatura no Mercado Pago Checkout Pro.
-- **Confirmação** (`/obrigado`) consulta o status real no Mercado Pago e libera o painel.
+- **Checkout** (`/assinar`) cria a conta e inicia cartão ou Pix no Mercado Pago.
+- **Confirmação** (`/obrigado`) consulta o status real da assinatura no cartão.
 - **Painel** (`/painel`) permite cadastrar tabelas, copiar a chave da loja e cancelar a assinatura.
 - **API do tenant** (`/api/tenant/me`) entrega as tabelas para o app do provador.
-- **Webhook** (`/api/webhooks/mercadopago`) mantém o status da assinatura sincronizado.
+- **Webhook** (`/api/webhooks/mercadopago`) mantém cartão e Pix sincronizados.
 
 ```
 Cliente → /assinar → POST /api/checkout → Mercado Pago (init_point)
@@ -57,10 +61,10 @@ Não há servidor de banco para administrar: o Neon é gerenciado.
    `MERCADOPAGO_ACCESS_TOKEN`.
 3. Em **Webhooks**, cadastre a URL:
    `https://SEU_DOMINIO/api/webhooks/mercadopago`
-4. Marque os eventos de assinatura:
-   - `subscription_preapproval` (mudanças na assinatura)
+4. Marque os eventos:
+   - `subscription_preapproval` (mudanças na assinatura no cartão)
    - `subscription_authorized_payment` (cobranças recorrentes)
-   - opcionalmente `payment`
+   - `payment` (necessário para Pix e útil para reembolsos/chargebacks)
 5. Copie o **secret** da assinatura do webhook para `MERCADOPAGO_WEBHOOK_SECRET`.
 6. Garanta que `PUBLIC_BASE_URL` seja o domínio HTTPS público. O `back_url` do
    checkout aponta para `/obrigado`.
@@ -95,7 +99,21 @@ Mercado Pago.
 > Webhooks sempre reconsultam o recurso na API (`GET /preapproval/:id` ou
 > `GET /authorized_payments/:id`). O corpo da notificação nunca é fonte de verdade.
 
-## 4. Variáveis de ambiente
+## 4. Pix (30 dias)
+
+O Pix é um pagamento avulso, não uma assinatura recorrente:
+
+- `POST /api/checkout/pix` cria a conta e um `Payment` com `payment_method_id: "pix"`;
+- a API devolve `qr_code`, `qr_code_base64` e `ticket_url`;
+- o modal em `/assinar` mostra o QR e consulta `/api/checkout/pix/status`;
+- o webhook `payment` e o polling chamam `syncPixPayment`, que ativa a conta por
+  30 dias a partir do fim vigente;
+- o mesmo `payment.id` não estende o período duas vezes (`mp_payment_id`).
+
+Pix não renova sozinho. No vencimento, o lojista precisa gerar outro Pix ou migrar
+para o cartão recorrente.
+
+## 5. Variáveis de ambiente
 
 Copie `.env.example` para `.env.local` e preencha:
 
@@ -126,7 +144,7 @@ openssl rand -base64 32
 > versão e release. Se você trocar para deploy via GitHub Actions, será preciso
 > um workflow próprio com `VERCEL_TOKEN` e sincronização de env.
 
-## 5. Banco de dados
+## 6. Banco de dados
 
 Tabelas criadas automaticamente na primeira operação:
 
@@ -159,7 +177,7 @@ DATABASE_URL=postgresql://usuario:senha@host/banco?sslmode=require
 As variáveis `POSTGRES_URL`, `NEON_DATABASE_URL` e `POSTGRES_URL_NON_POOLING`
 também são aceitas como fallback.
 
-## 6. Desenvolvimento local
+## 7. Desenvolvimento local
 
 ```bash
 cp .env.example .env.local
@@ -180,7 +198,7 @@ devolve `devLink` no JSON (apenas em desenvolvimento). Para testar o fluxo real 
 Mercado Pago localmente, use um túnel HTTPS (ngrok/cloudflared) e configure o webhook
 com a URL pública.
 
-## 7. Rotas
+## 8. Rotas
 
 ### Páginas
 
@@ -200,8 +218,10 @@ com a URL pública.
 
 | Método | Rota | Auth | Função |
 | --- | --- | --- | --- |
-| POST | `/api/checkout` | pública + rate limit | cria conta/preapproval |
-| GET | `/api/checkout/status` | cookie de checkout/sessão | status real da assinatura |
+| POST | `/api/checkout` | pública + rate limit | cria conta/preapproval de cartão |
+| GET | `/api/checkout/status` | cookie de checkout/sessão | status real da assinatura no cartão |
+| POST | `/api/checkout/pix` | pública + rate limit | cria conta e cobrança Pix |
+| GET | `/api/checkout/pix/status` | cookie de checkout/sessão | consulta/ativa Pix |
 | POST | `/api/auth/request-link` | pública + rate limit | envia link mágico |
 | GET | `/api/auth/verify?token=` | token | consome link e cria sessão |
 | POST | `/api/auth/logout` | sessão | encerra sessão |
@@ -249,7 +269,7 @@ A API retorna `401` para chave inválida, `402` para assinatura inativa e
 `Cache-Control: no-store`. Faça a chamada no servidor da loja e mantenha a chave
 fora do navegador do consumidor final.
 
-## 8. Runbook
+## 9. Runbook
 
 ### Cliente pagou e não recebeu acesso
 
@@ -290,7 +310,7 @@ de criar outra. Contas `past_due` ou `paused` são bloqueadas com HTTP 409 e ori
 ao suporte: recriar a assinatura nesses casos poderia gerar cobrança duplicada se a
 antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 
-## 9. Checklist de produção
+## 10. Checklist de produção
 
 - [ ] `AUTH_SECRET` forte e exclusivo
 - [ ] `DATABASE_URL` do Neon configurada (Production e Preview)
@@ -302,13 +322,15 @@ antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 - [ ] `PUBLIC_BASE_URL` com o domínio final (sem barra no fim)
 - [ ] `NEXT_PUBLIC_SITE_URL` com o domínio final
 - [ ] Teste completo com cartão real e reembolso do valor
+- [ ] Teste de Pix real (QR + webhook/polling) e expiração
 - [ ] Teste de cancelamento e de falha de pagamento (cartão recusado)
 - [ ] Backup/export do Neon agendado
 - [ ] Política de privacidade e termos revisados juridicamente
 
-## 10. Limitações conhecidas
+## 11. Limitações conhecidas
 
 - O link mágico é a única forma de acesso; não há senha nem 2FA.
+- Pix é avulso (30 dias) e não renova automaticamente; o cartão é a única recorrência.
 - Limite de visitas do plano ainda não é medido no app do provador; a API entrega o
   limite, mas o controle efetivo depende da integração.
 - Não há portal do cliente do Mercado Pago; cartão é atualizado no checkout.

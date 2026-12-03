@@ -8,7 +8,7 @@ import {
   verifyWebhookSignature,
 } from "@/lib/mercadopago";
 import { upsertWebhookEvent, webhookEventExists } from "@/lib/repo";
-import { syncAuthorizedPayment, syncPreapproval } from "@/lib/subscription";
+import { syncAuthorizedPayment, syncPixPayment, syncPreapproval } from "@/lib/subscription";
 
 function firstString(...values: unknown[]): string {
   for (const value of values) {
@@ -79,6 +79,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           status: payment.status,
           status_detail: payment.status_detail,
         });
+      } else {
+        await syncPixPayment(payment);
       }
     } else {
       // Tópicos que não afetam assinaturas (ex.: plano) são confirmados e ignorados.

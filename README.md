@@ -11,7 +11,7 @@ consome essas tabelas pela API do tenant.
 - Next.js 15 (Pages Router), React 19, TypeScript
 - Tailwind CSS
 - Neon PostgreSQL (contas, assinaturas e tabelas)
-- SDK oficial `mercadopago` (assinatura recorrente)
+- SDK oficial `mercadopago` (cartão recorrente e Pix avulso)
 - Resend (links de acesso e contato)
 - Deploy na Vercel
 
@@ -63,7 +63,7 @@ GitHub Secrets servem para os checks do CI, não para o runtime da Vercel.
 ```
 pages/
   index.tsx                 landing
-  assinar.tsx               checkout
+  assinar.tsx               checkout (cartão ou Pix)
   obrigado.tsx              confirmação/polling
   entrar.tsx                link mágico
   painel/                   visão geral, medidas, integração, assinatura
