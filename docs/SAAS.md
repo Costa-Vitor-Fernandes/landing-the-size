@@ -187,11 +187,16 @@ npm install
 npm run dev
 ```
 
-Com `PAYMENTS_MOCK=1` e `NODE_ENV !== "production"`:
+Com `PAYMENTS_MOCK=1` em desenvolvimento ou em **Preview** da Vercel:
 
 - `/assinar` não chama o Mercado Pago;
 - a conta é ativada na hora e a sessão é criada;
-- o painel abre direto em `/painel?bemvindo=1`.
+- o painel abre direto em `/painel?bemvindo=1`;
+- aparece um aviso “Modo de teste (preview)” no painel.
+
+Em produção o mock é ignorado. Para testar no preview sem cobrança, configure
+`PAYMENTS_MOCK=1` apenas no ambiente **Preview** da Vercel e faça um deployment
+de preview. O banco usado é o `DATABASE_URL` de Preview.
 
 Sem `RESEND_API_KEY`, os links mágicos e e-mails são impressos no console e a API
 devolve `devLink` no JSON (apenas em desenvolvimento). Para testar o fluxo real do

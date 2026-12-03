@@ -22,7 +22,9 @@ import { newLoginToken } from "./auth";
 import { createLoginToken } from "./repo";
 
 export function isMockPaymentsEnabled(): boolean {
-  return process.env.PAYMENTS_MOCK === "1" && process.env.NODE_ENV !== "production";
+  const allowedEnvironment =
+    process.env.NODE_ENV !== "production" || process.env.VERCEL_ENV === "preview";
+  return process.env.PAYMENTS_MOCK === "1" && allowedEnvironment;
 }
 
 export function hasAccess(account: Account): boolean {
