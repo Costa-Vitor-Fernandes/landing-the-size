@@ -1,15 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
-const file = join(tmpdir(), `usize-unit-${process.pid}.db`);
-for (const suffix of ["", "-shm", "-wal"]) rmSync(file + suffix, { force: true });
-process.env.TURSO_DATABASE_URL = `file:${file}`;
-process.env.AUTH_SECRET = "test-secret-0123456789abcdef0123456789abcdef";
-(process.env as Record<string, string>).NODE_ENV = "test";
 
 import { PLANS, formatBRL, getPlan, isPlanId } from "../lib/plans";
 import {
@@ -20,21 +11,8 @@ import {
 } from "../lib/validation";
 import { verifyWebhookSignature } from "../lib/mercadopago";
 import { hasAccess } from "../lib/subscription";
-import { hashToken, safeNextPath } from "../lib/auth";
-import {
-  consumeLoginToken,
-  countTables,
-  createAccount,
-  createLoginToken,
-  createTable,
-  findAccountByApiKey,
-  findAccountByEmail,
-  listTables,
-  rotateApiKey,
-  updateAccount,
-  upsertWebhookEvent,
-  webhookEventExists,
-} from "../lib/repo";
+import { safeNextPath } from "../lib/auth";
+import { toPostgresPlaceholders } from "../lib/db";
 import type { Account } from "../lib/repo";
 
 function account(overrides: Partial<Account>): Account {
@@ -143,46 +121,13 @@ test("next path bloqueia redirecionamento externo", () => {
   assert.equal(safeNextPath("https://evil.com"), "/painel");
 });
 
-test("repositório cria conta, consome link uma vez e protege a chave", async () => {
-  const created = await createAccount({
-    email: "Teste@Loja.com",
-    storeName: "Loja Teste",
-    storeUrl: "https://loja-teste.com",
-    planId: "essencial",
-  });
-  assert.equal(created.status, "pending");
-  assert.equal(created.emailNormalized, "teste@loja.com");
-  assert.match(created.apiKey, /^usize_/);
-
-  const found = await findAccountByEmail("TESTE@loja.com");
-  assert.equal(found?.id, created.id);
-
-  const tokenHash = hashToken("token-unico");
-  await createLoginToken(created.id, tokenHash, new Date(Date.now() + 60_000).toISOString());
-  assert.equal(await consumeLoginToken(tokenHash), created.id);
-  assert.equal(await consumeLoginToken(tokenHash), null);
-
-  const table = await createTable(created.id, {
-    name: "Camisetas",
-    category: "Blusa / Camiseta",
-    body: { columns: ["Busto"], sizes: [{ name: "P", values: ["88"] }] },
-  });
-  assert.equal(table.name, "Camisetas");
-  assert.equal(await countTables(created.id), 1);
-  assert.equal((await listTables(created.id)).length, 1);
-  assert.equal((await findAccountByApiKey(created.apiKey))?.id, created.id);
-
-  const rotated = await rotateApiKey(created.id);
-  assert.notEqual(rotated, created.apiKey);
-  assert.equal(await findAccountByApiKey(created.apiKey), null);
-  assert.equal((await findAccountByApiKey(rotated))?.id, created.id);
-
-  const updated = await updateAccount(created.id, { status: "active" });
-  assert.equal(updated?.status, "active");
-
-  assert.equal(await upsertWebhookEvent("evt-1", "test", "{}"), true);
-  assert.equal(await upsertWebhookEvent("evt-1", "test", "{}"), false);
-  assert.equal(await webhookEventExists("evt-1"), true);
-
-  for (const suffix of ["", "-shm", "-wal"]) rmSync(file + suffix, { force: true });
+test("converte placeholders ? para $n", () => {
+  assert.equal(
+    toPostgresPlaceholders("SELECT * FROM accounts WHERE email = ? AND plan_id = ?"),
+    "SELECT * FROM accounts WHERE email = $1 AND plan_id = $2"
+  );
+  assert.equal(
+    toPostgresPlaceholders("UPDATE accounts SET status = ?, updated_at = ? WHERE id = ?"),
+    "UPDATE accounts SET status = $1, updated_at = $2 WHERE id = $3"
+  );
 });

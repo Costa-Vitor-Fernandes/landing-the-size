@@ -56,16 +56,27 @@ export default function AssinarPage() {
           consent: form.consent,
         }),
       });
-      const data = (await response.json()) as {
+      const text = await response.text();
+      let data: {
         error?: string;
         message?: string;
         redirectUrl?: string;
         alreadySubscribed?: boolean;
         devLink?: string;
-      };
+      } = {};
+      try {
+        data = text ? JSON.parse(text) : {};
+      } catch {
+        data = {};
+      }
 
       if (!response.ok) {
-        setError(data.error || "Não foi possível iniciar o pagamento. Tente novamente.");
+        setError(
+          data.error ||
+            (response.status >= 500
+              ? "Serviço de assinatura indisponível no momento. Tente novamente em instantes."
+              : "Não foi possível iniciar o pagamento. Tente novamente.")
+        );
         setStatus("error");
         return;
       }

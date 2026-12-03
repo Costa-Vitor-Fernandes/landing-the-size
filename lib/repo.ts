@@ -253,29 +253,14 @@ export async function createLoginToken(
 
 export async function consumeLoginToken(tokenHash: string): Promise<string | null> {
   await ensureSchema();
-  const db = getDb();
-  const transaction = await db.transaction("write");
-  try {
-    const now = new Date().toISOString();
-    const found = await transaction.execute({
-      sql: `SELECT account_id FROM login_tokens
-        WHERE token_hash = ? AND used_at IS NULL AND expires_at > ? LIMIT 1`,
-      args: [tokenHash, now],
-    });
-    if (!found.rows[0]) {
-      await transaction.rollback();
-      return null;
-    }
-    await transaction.execute({
-      sql: `UPDATE login_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL`,
-      args: [now, tokenHash],
-    });
-    await transaction.commit();
-    return text((found.rows[0] as Row).account_id);
-  } catch (error) {
-    await transaction.rollback();
-    throw error;
-  }
+  const now = new Date().toISOString();
+  const result = await getDb().execute({
+    sql: `UPDATE login_tokens SET used_at = ?
+      WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+      RETURNING account_id`,
+    args: [now, tokenHash, now],
+  });
+  return result.rows[0] ? text((result.rows[0] as Row).account_id) : null;
 }
 
 export async function webhookEventExists(id: string): Promise<boolean> {
@@ -294,8 +279,10 @@ export async function upsertWebhookEvent(
 ): Promise<boolean> {
   await ensureSchema();
   const result = await getDb().execute({
-    sql: `INSERT OR IGNORE INTO webhook_events (id, topic, payload, received_at)
-      VALUES (?, ?, ?, ?)`,
+    sql: `INSERT INTO webhook_events (id, topic, payload, received_at)
+      VALUES (?, ?, ?, ?)
+      ON CONFLICT (id) DO NOTHING
+      RETURNING id`,
     args: [id, topic, payload, new Date().toISOString()],
   });
   return result.rowsAffected > 0;
@@ -375,7 +362,7 @@ export async function updateTable(
 export async function deleteTable(accountId: string, tableId: string): Promise<boolean> {
   await ensureSchema();
   const result = await getDb().execute({
-    sql: `DELETE FROM measurement_tables WHERE id = ? AND account_id = ?`,
+    sql: `DELETE FROM measurement_tables WHERE id = ? AND account_id = ? RETURNING id`,
     args: [tableId, accountId],
   });
   return result.rowsAffected > 0;

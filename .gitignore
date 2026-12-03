@@ -29,7 +29,7 @@ yarn-error.log*
 .env*
 !.env.example
 
-# banco local de desenvolvimento (Turso/libSQL)
+# arquivos locais de banco (se usar Postgres local)
 /data/
 
 # vercel

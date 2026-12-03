@@ -32,13 +32,13 @@ Cliente → /assinar → POST /api/checkout → Mercado Pago (init_point)
 | Peça | Serviço | Observação |
 | --- | --- | --- |
 | Site/API | Vercel (Next.js Pages Router) | Plano Pro (~US$ 20/mês) para uso comercial |
-| Banco | Turso/libSQL | Free tier generoso; local via `file:./data/usize.db` |
+| Banco | Neon PostgreSQL | Integração da Vercel; conexão via `DATABASE_URL` |
 | E-mail | Resend | 3.000 e-mails/mês grátis; domínio verificado |
 | Pagamento | SDK oficial `mercadopago` | Checkout Pro + preapproval recorrente |
 | Sessão | JWT assinado (`jose`) | Cookie HttpOnly, 30 dias |
 
 Custo fixo baixo: basicamente Vercel Pro + domínio. O restante é variável por venda.
-Não há servidor de banco para administrar: o Turso é gerenciado.
+Não há servidor de banco para administrar: o Neon é gerenciado.
 
 ### Por que Mercado Pago (e não Stripe agora)
 
@@ -104,8 +104,8 @@ Copie `.env.example` para `.env.local` e preencha:
 | `PUBLIC_BASE_URL` | sim | links de e-mail, retorno do checkout |
 | `NEXT_PUBLIC_SITE_URL` | sim | canonical e Open Graph no build |
 | `AUTH_SECRET` | sim | assina sessão e cookie de checkout (32+ chars) |
-| `TURSO_DATABASE_URL` | sim | `libsql://...` em produção |
-| `TURSO_AUTH_TOKEN` | sim | token do banco Turso |
+| `DATABASE_URL` | sim | URL pooled do Neon/Postgres na Vercel |
+| `POSTGRES_URL` | alternativa | aceita se `DATABASE_URL` não existir |
 | `MERCADOPAGO_ACCESS_TOKEN` | sim | API do Mercado Pago (SDK oficial) |
 | `MERCADOPAGO_WEBHOOK_SECRET` | sim | valida assinatura do webhook |
 | `PAYMENTS_MOCK` | **não** | `1` só em desenvolvimento |
@@ -143,14 +143,21 @@ A função `hasAccess()` em `lib/subscription.ts` centraliza a regra:
 - `canceled` → acesso até `currentPeriodEnd`;
 - `pending`/`paused` → sem edição.
 
-### Criar banco no Turso
+### Banco Neon na Vercel
 
-```bash
-turso auth login
-turso db create usize
-turso db show usize --url       # TURSO_DATABASE_URL
-turso db tokens create usize    # TURSO_AUTH_TOKEN
+A Vercel cria/expõe a conexão quando você conecta o Neon em **Storage → Neon**.
+Copie a variável `DATABASE_URL` (pooled) para o projeto, em Production e Preview.
+O schema é criado automaticamente na primeira operação.
+
+Se estiver rodando local, use a URL de um branch de desenvolvimento do Neon ou um
+Postgres local:
+
+```env
+DATABASE_URL=postgresql://usuario:senha@host/banco?sslmode=require
 ```
+
+As variáveis `POSTGRES_URL`, `NEON_DATABASE_URL` e `POSTGRES_URL_NON_POOLING`
+também são aceitas como fallback.
 
 ## 6. Desenvolvimento local
 
@@ -286,7 +293,7 @@ antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 ## 9. Checklist de produção
 
 - [ ] `AUTH_SECRET` forte e exclusivo
-- [ ] `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` configurados
+- [ ] `DATABASE_URL` do Neon configurada (Production e Preview)
 - [ ] `MERCADOPAGO_ACCESS_TOKEN` na Vercel (Production e Preview)
 - [ ] `MERCADOPAGO_WEBHOOK_SECRET` na Vercel (Production e Preview)
 - [ ] Webhook cadastrado com os eventos de assinatura e secret configurado
@@ -296,7 +303,7 @@ antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 - [ ] `NEXT_PUBLIC_SITE_URL` com o domínio final
 - [ ] Teste completo com cartão real e reembolso do valor
 - [ ] Teste de cancelamento e de falha de pagamento (cartão recusado)
-- [ ] Backup/export do Turso agendado
+- [ ] Backup/export do Neon agendado
 - [ ] Política de privacidade e termos revisados juridicamente
 
 ## 10. Limitações conhecidas

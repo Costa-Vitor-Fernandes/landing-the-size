@@ -1,40 +1,73 @@
-import { createClient, type Client } from "@libsql/client";
-import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { neon } from "@neondatabase/serverless";
 
-let client: Client | null = null;
+type NeonClient = ReturnType<typeof neon>;
+
+let client: NeonClient | null = null;
 let schemaPromise: Promise<void> | null = null;
 
+/**
+ * Aceita as variáveis que a integração Neon/Vercel costuma criar.
+ * A URL pooled (`DATABASE_URL`) é a preferida para o driver HTTP.
+ */
 export function databaseUrl(): string {
-  const configured = process.env.TURSO_DATABASE_URL;
+  const configured =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.NEON_DATABASE_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.POSTGRES_URL_NON_POOLING;
+
   if (configured) return configured;
 
-  if (process.env.NODE_ENV !== "production") {
-    return "file:./data/usize.db";
+  if (process.env.PGHOST && process.env.PGUSER && process.env.PGDATABASE) {
+    const password = process.env.PGPASSWORD
+      ? `:${encodeURIComponent(process.env.PGPASSWORD)}`
+      : "";
+    return `postgresql://${encodeURIComponent(process.env.PGUSER)}${password}@${process.env.PGHOST}/${process.env.PGDATABASE}?sslmode=require`;
   }
 
   throw new Error(
-    "TURSO_DATABASE_URL não configurada. Crie um banco no Turso e defina a variável de ambiente."
+    "DATABASE_URL não configurada. Conecte um banco Neon/Postgres na Vercel e exponha a variável de ambiente."
   );
 }
 
-export function getDb(): Client {
-  if (client) return client;
-
-  const url = databaseUrl();
-
-  if (url.startsWith("file:")) {
-    const filePath = resolve(process.cwd(), url.slice("file:".length));
-    mkdirSync(dirname(filePath), { recursive: true });
-    client = createClient({ url: `file:${filePath}` });
-  } else {
-    client = createClient({
-      url,
-      authToken: process.env.TURSO_AUTH_TOKEN,
-    });
-  }
-
+function neonClient(): NeonClient {
+  if (!client) client = neon(databaseUrl());
   return client;
+}
+
+export function toPostgresPlaceholders(sql: string): string {
+  let index = 0;
+  return sql.replace(/\?/g, () => `$${++index}`);
+}
+
+export interface DbExecuteInput {
+  sql: string;
+  args?: unknown[];
+}
+
+export interface DbExecuteResult {
+  rows: Record<string, unknown>[];
+  rowsAffected: number;
+}
+
+async function execute({ sql, args = [] }: DbExecuteInput): Promise<DbExecuteResult> {
+  const rows = (await neonClient().query(
+    toPostgresPlaceholders(sql),
+    args
+  )) as Record<string, unknown>[];
+  return { rows, rowsAffected: rows.length };
+}
+
+export function getDb() {
+  return {
+    execute,
+    batch: async (statements: string[]) => {
+      for (const statement of statements) {
+        await execute({ sql: statement });
+      }
+    },
+  };
 }
 
 const SCHEMA = [
@@ -97,7 +130,7 @@ export async function ensureSchema(): Promise<void> {
   return schemaPromise;
 }
 
-/** Used by the test suite to point at a fresh local database. */
+/** Used by tests/dev tooling to force a new client. */
 export function resetDbForTests(): void {
   client = null;
   schemaPromise = null;

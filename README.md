@@ -10,7 +10,7 @@ consome essas tabelas pela API do tenant.
 
 - Next.js 15 (Pages Router), React 19, TypeScript
 - Tailwind CSS
-- Turso/libSQL (contas, assinaturas e tabelas)
+- Neon PostgreSQL (contas, assinaturas e tabelas)
 - SDK oficial `mercadopago` (assinatura recorrente)
 - Resend (links de acesso e contato)
 - Deploy na Vercel
@@ -70,7 +70,7 @@ pages/
 components/                 UI da landing e do painel
 lib/
   plans.ts                  planos e preços
-  db.ts / repo.ts           Turso e repositório
+  db.ts / repo.ts           Neon Postgres e repositório
   auth.ts                   JWT, cookies e links mágicos
   mercadopago.ts            SDK oficial, assinatura e webhook
   subscription.ts           regras de acesso e sincronização

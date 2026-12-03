@@ -100,7 +100,7 @@ export default function TermosPage() {
             <p className="mt-2">
               Trabalhamos para manter o serviço disponível, mas ele pode passar por
               manutenções programadas ou indisponibilidades de terceiros (Vercel,
-              Turso, Mercado Pago, provedor de e-mail). Não há garantia de operação
+              Neon, Mercado Pago, provedor de e-mail). Não há garantia de operação
               ininterrupta.
             </p>
           </section>

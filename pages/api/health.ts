@@ -17,11 +17,11 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let database = false;
   let databaseError: "missing_url" | "connection_failed" | null = null;
   try {
-    await getDb().execute("SELECT 1");
+    await getDb().execute({ sql: "SELECT 1" });
     database = true;
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
-    databaseError = message.includes("TURSO_DATABASE_URL")
+    databaseError = message.includes("DATABASE_URL")
       ? "missing_url"
       : "connection_failed";
     console.error("[health] banco indisponível:", error);

@@ -8,7 +8,7 @@ cadastrar tabelas de medidas. O e-commerce consome as tabelas pela API do tenant
 
 - Next.js 15.5 (Pages Router), React 19, TypeScript
 - Tailwind CSS 3.4
-- Turso/libSQL (`@libsql/client`) para contas, assinaturas e tabelas
+- Neon PostgreSQL (`@neondatabase/serverless`) para contas, assinaturas e tabelas
 - SDK oficial `mercadopago` (Checkout Pro / preapproval recorrente)
 - Resend (links de acesso, contato e avisos)
 - `jose` para sessão JWT assinada
@@ -45,7 +45,7 @@ components/
   PortalLayout, MeasurementEditor
 lib/
   plans.ts          planos, preços e limites
-  db.ts / repo.ts   Turso e repositório
+  db.ts / repo.ts   Neon Postgres e repositório
   auth.ts           JWT, cookies, link mágico, base URL
   mercadopago.ts    SDK oficial, preapproval, pagamentos, assinatura de webhook
   subscription.ts   hasAccess, sync, cancelamento, mock
@@ -77,8 +77,8 @@ scripts/            CI, versionamento e ignore-build da Vercel
 PUBLIC_BASE_URL=
 NEXT_PUBLIC_SITE_URL=
 AUTH_SECRET=
-TURSO_DATABASE_URL=file:./data/usize.db
-TURSO_AUTH_TOKEN=
+DATABASE_URL=postgresql://...
+POSTGRES_URL=
 MERCADOPAGO_ACCESS_TOKEN=
 MERCADOPAGO_WEBHOOK_SECRET=
 PAYMENTS_MOCK=1        # somente desenvolvimento
@@ -119,6 +119,6 @@ Vercel (Production e Preview).
 - `PAYMENTS_MOCK=1` só funciona fora de produção; ativa a conta na hora.
 - Sem `RESEND_API_KEY`, links são logados no console e `devLink` aparece no JSON
   apenas em desenvolvimento.
-- `data/` é o banco local e está no `.gitignore`.
+- `data/` fica no `.gitignore` e é reservado para arquivos locais de banco/importação.
 - A API do tenant devolve `401` (chave), `402` (assinatura inativa) e cabeçalhos CORS.
 - Runbook completo: `docs/SAAS.md`.

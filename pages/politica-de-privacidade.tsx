@@ -83,7 +83,7 @@ export default function PoliticaDePrivacidade() {
             </p>
             <ul className="mt-2 list-disc space-y-1.5 pl-5">
               <li><strong>Vercel</strong> — hospedagem do site e das APIs;</li>
-              <li><strong>Turso/libSQL</strong> — banco de dados de contas, assinaturas e tabelas;</li>
+              <li><strong>Neon PostgreSQL (Vercel)</strong> — banco de dados de contas, assinaturas e tabelas;</li>
               <li><strong>Mercado Pago</strong> — processamento de pagamentos e assinaturas;</li>
               <li><strong>Resend</strong> — envio de e-mails transacionais (contato, acesso e cobrança).</li>
             </ul>

@@ -34,6 +34,20 @@ import {
 import { cleanStoreUrl, isValidEmail } from "@/lib/validation";
 
 export default async function handler(req: NextApiRequest, res: NextApiResponse) {
+  try {
+    await checkoutHandler(req, res);
+  } catch (error) {
+    console.error("[checkout] Falha não tratada:", error);
+    if (!res.headersSent) {
+      res.setHeader("Cache-Control", "no-store, max-age=0");
+      res.status(503).json({
+        error: "Serviço de assinatura indisponível no momento. Tente novamente em instantes.",
+      });
+    }
+  }
+}
+
+async function checkoutHandler(req: NextApiRequest, res: NextApiResponse) {
   noStore(res);
 
   if (req.method !== "POST") {
