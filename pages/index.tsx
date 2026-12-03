@@ -1,337 +1,536 @@
-import React from 'react'
-import Image from "next/image";
-import { Overpass, Inter, Roboto } from "next/font/google";
-import AnimatedText from "../components/AnimatedText";
-import InfiniteLooper from "../components/InfiniteLooper";
-import ContactForm from "../components/ContactForm";
-import { useState , useRef} from "react";
-import Card from "../components/Card";
-import { gsap } from "gsap";
-import ColorTest from "../components/ColorTest";
-import { FlippingButton } from "@/components/FlippingButton";
-import Link from "next/link";
 import Head from "next/head";
+import Image from "next/image";
+import Link from "next/link";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
+import { Icon, type IconName } from "@/components/Icons";
+import { PlanCard } from "@/components/PlanCard";
+import { DemoLauncher } from "@/components/DemoLauncher";
+import { SavingsCalculator } from "@/components/SavingsCalculator";
+import { Faq } from "@/components/Faq";
+import ContactForm from "@/components/ContactForm";
+import InfiniteLooper from "@/components/InfiniteLooper";
+import { PLAN_LIST } from "@/lib/plans";
 
-export const inter = Inter({ subsets: ["latin"] });
-export const roboto = Roboto({ weight: ["300"], subsets: ["latin"] });
-export const robotao = Roboto({ weight: "500", subsets: ["latin"] });
-export const bebas = Overpass({ weight: "400", subsets: ["latin"] });
-export const bebao = Overpass({ weight: "600", subsets: ["latin"] });
-export const images = [
-  "/integra/tray.png",
-  // "/integra/magento.png",
-  "/integra/wp.png",
-  "/integra/nuvemshop.png",
-  "/integra/woocomerce_trans.png",
-  "/integra/Shopify-Logo.png",
-  // "/integra/wix.png",
+const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://usize.vercel.app").replace(/\/+$/, "");
+
+const PARTNER_LOGOS = [  { src: "/integra/Shopify-Logo.png", alt: "Shopify" },
+  { src: "/integra/nuvemshop.png", alt: "Nuvemshop" },
+  { src: "/integra/woocomerce_trans.png", alt: "WooCommerce" },
+  { src: "/integra/wp.png", alt: "WordPress" },
+  { src: "/integra/tray.png", alt: "Tray" },
+  { src: "/integra/magento.png", alt: "Magento" },
 ];
 
+const FEATURES: { icon: IconName; title: string; text: string }[] = [
+  {
+    icon: "ruler",
+    title: "Tabelas por categoria",
+    text: "Cadastre blusa, calça, vestido e o que mais vender. Digite ou importe o CSV da sua planilha.",
+  },
+  {
+    icon: "sparkles",
+    title: "Recomendação por medidas",
+    text: "O provador cruza as medidas do cliente com a sua tabela e devolve o tamanho ideal, não um chute.",
+  },
+  {
+    icon: "plug",
+    title: "Integração via API",
+    text: "Um endpoint e uma chave de loja. Seu time conecta ao e-commerce sem instalar nada pesado.",
+  },
+  {
+    icon: "download",
+    title: "Fita métrica com sua marca",
+    text: "PDF para o cliente imprimir e montar em casa. Quem não sabe as medidas consegue medir.",
+  },
+  {
+    icon: "dashboard",
+    title: "Painel simples de verdade",
+    text: "Edite tabelas, gere a chave, acompanhe a assinatura. Sem menu escondido nem treinamento.",
+  },
+  {
+    icon: "shield",
+    title: "Privacidade desde o início",
+    text: "Consentimento, política clara e dados usados só para a recomendação. Feito para a LGPD.",
+  },
+];
 
-interface CardInfo {
-  h1: string;
-  p: React.ReactElement;
-  span: string;
-  button: string;
-  link: string;
-  smallText: string;
-  h1Color: string;
-  buttonColor: string;
-}
-
-const cardInfoSilver:CardInfo = {
-  h1: "Prata",
-  p: (
-    <div>
-      <p>
-        -Sem integração{" "}
-        <span className="text-xs">
-          (para vendas feitas através do Instagram, Facebook, WhatsApp, Telegram
-          etc..)
-        </span>
-      </p>
-      <p>
-        -3 modelagens{" "}
-        <span className="text-xs">(ex: Blusas, Calças e Vestidos)</span>
-      </p>
-      <p>
-        -Até 10.000 visitas mensais{" "}
-        <span className="text-xs">(no aplicativo)</span>
-      </p>
-      <p>
-        -Fita Metrica personalizada{" "}
-        <span className="text-xs">
-          (um pdf para imprimir e montar sua fita e tirar suas medidas exatas)
-        </span>
-      </p>
-    </div>
-  ),
-  span: "12x",
-  button: "R$149,99",
-  link: 'https://pay.infinitepay.io/uSize/1799,90/',
-  smallText:
-    "Neste Preço incluimos a taxa de instalação inicial diluida nas primeiras 12 parcelas. Depois do primeiro ano, 12xR$79,99",
-  h1Color: "-gray-400",
-  buttonColor: "-gray-400",
-};
-const cardInfoGold = {
-  h1: "Ouro",
-  p: (
-    <div>
-      <p>
-        -Integração com seu E-Commerce{" "}
-        <span className="text-xs">(prazo de 7 dias para instalação)</span>
-      </p>
-      <p>
-        -3 modelagens{" "}
-        <span className="text-xs">(ex: Blusas, Calças e Vestidos)</span>
-      </p>
-      <p>
-        -Até 10.000 visitas mensais{" "}
-        <span className="text-xs">(no aplicativo)</span>
-      </p>
-      <p>
-        -Fita Metrica personalizada{" "}
-        <span className="text-xs">
-          (um pdf para imprimir e montar sua fita e tirar suas medidas exatas)
-        </span>
-      </p>
-      <p>
-        -Google Analytics{" "}
-        <span className="text-xs">
-          (entenda que tipo de cliente acessou nosso aplicativo)
-        </span>
-      </p>
-    </div>
-  ),
-
-  span: "12x",
-  button: "R$319,99",
-  smallText:
-    "Neste Preço incluimos a taxa de instalação inicial diluida nas primeiras 12 parcelas. Depois do primeiro ano, 12xR$79,99",
-  h1Color: "-yellow-400",
-  buttonColor: "-yellow-400",
-  link: 'https://pay.infinitepay.io/uSize/3839,88/'
-
-};
-const cardInfoDiamond = {
-  h1: "Diamante",
-  h1Color: "-gray-300",
-  p: (
-    <div>
-      <p>
-        -Integração com seu E-Commerce{" "}
-        <span className="text-xs">(prazo de 7 dias para instalação)</span>
-      </p>
-      <p>-Modelagens ilimitadas</p>
-      <p>
-        -Visitas mensais ilimitadas{" "}
-        <span className="text-xs">(no aplicativo)</span>
-      </p>
-      <p>
-        -Fita Metrica personalizada{" "}
-        <span className="text-xs">
-          (um pdf para imprimir e montar sua fita e tirar suas medidas exatas)
-        </span>
-      </p>
-      <p>
-        -Google Analytics{" "}
-        <span className="text-xs">
-          (entenda que tipo de cliente acessou nosso aplicativo)
-        </span>
-      </p>
-      <p>-Suporte Gratuito</p>
-      <p>-Design Exclusivo</p>
-    </div>
-  ),
-  span: "",
-  button: "Converse com nossa equipe",
-  smallText: "",
-  link: '#contato',
-  buttonColor: "-green-400",
-};
-
-
+const STEPS = [
+  {
+    number: "01",
+    title: "Cadastre as tabelas da loja",
+    text: "Você informa as medidas reais de cada tamanho. Pode colar o CSV que já existe na sua planilha.",
+  },
+  {
+    number: "02",
+    title: "Cliente informa as medidas",
+    text: "Na página do produto, o cliente digita busto, cintura e quadril — ou usa a fita métrica em PDF.",
+  },
+  {
+    number: "03",
+    title: "O tamanho certo, na hora",
+    text: "O provador compara com a sua tabela e mostra o tamanho recomendado, com margem de conforto.",
+  },
+];
 
 export default function Home() {
-  const [modal, setModal] = useState<boolean>(false);
-  const sobreRef = useRef(null)
-  const contatoRef = useRef(null)
-
-  const handleModal = () => {
-    setModal(!modal);
-    // console.log("flip");
+  const structuredData = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "uSize",
+    applicationCategory: "BusinessApplication",
+    operatingSystem: "Web",
+    description:
+      "Provador virtual para e-commerce de moda: recomenda o tamanho ideal a partir das tabelas de medidas da loja.",
+    offers: PLAN_LIST.map((plan) => ({
+      "@type": "Offer",
+      name: plan.name,
+      price: (plan.priceCents / 100).toFixed(2),
+      priceCurrency: "BRL",
+      description: plan.tagline,
+    })),
   };
 
   return (
-    <main className={`flex flex-col ${inter.className}`}>
+    <div className="bg-cream">
       <Head>
-      <title>uSize - Provador Virtual</title>
+        <title>uSize — O tamanho certo na primeira compra</title>
+        <meta
+          name="description"
+          content="Provador virtual para e-commerce de moda. Use as tabelas de medidas da sua loja para recomendar o tamanho ideal e reduzir trocas. Assine online, sem instalação."
+        />
+        <link rel="canonical" href={`${SITE_URL}/`} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
+        />
       </Head>
-      {modal ? (
-        <div
-          className="fixed min-w-[100%] bg-[rgba(0,0,0,0.4)] h-full z-50 shadow-2xl"
-          onClick={() => handleModal()}
-        >
-          <iframe
-            src="https://the-size-picker.vercel.app/teste?categoria=Calça"
-            width={"90%"}
-            height={"95%"}
-            className="mx-auto my-4 z-60"
-          ></iframe>
-        </div>
-      ) : null}
-      
-      <nav
-        className="flex justify-between 
-      p-6"
-      >
-        <div className="flex flex-col">
-          <Image
-            className="relative"
-            alt="logo"
-            src={"/uSizeSymbol.png"}
-            height={150}
-            width={150}
-          ></Image>
-          <h1
-            className={` text-center  text-5xl text-black opacity-90 pl-2 ${robotao.className}`}
-          >
-            uSize
-          </h1>
-        </div>
-        <div className="sm:justify-around sm:flex-row flex-col self-center items-center flex min-w-[50%]">
-          <Link href="#sobre">
-          Sobre
-          </Link>
-          <Link href="#contato">
-          Contato
-          </Link>
 
-        </div>
-      </nav>
-      <div className="flex flex-col justify-center sm:flex-row ">
-        <div className="z-10  mt-6 flex flex-col items-center opacity-100">
-          <AnimatedText />
-          <div className="flex max-w-xl mt-10   ml-2 drop-shadow-[0_35px_35px_rgba(0,0,0,0.55)]">
-            <FlippingButton/>
-          </div>
-        </div>
-        <div className="flex sm:flex min-w-[35%] relative sm:bottom-18 ml-2  justify-center items-center">
-          <Image
-          priority
+      <SiteHeader />
 
-            className="z-20"
-            src={"/blankPhone.png"}
-            alt="phone"
-            height={300}
-            width={300}
+      <main>
+        {/* Hero */}
+        <section className="relative overflow-hidden border-b border-ink/10">
+          <div
+            className="pointer-events-none absolute inset-0 bg-grid-warm bg-grid opacity-60 [mask-image:radial-gradient(ellipse_at_top,black_35%,transparent_75%)]"
+            aria-hidden="true"
           />
-          <div className="absolute">
-            <div className="relative">
-              <Image
-              priority
-                src={"/dollPage_phonenew.gif"}
-                alt="app_DollPage"
-                height={300}
-                width={300}
+          <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-5 pb-14 pt-12 sm:px-8 sm:pb-20 sm:pt-16 lg:grid-cols-[1.06fr_0.94fr] lg:gap-6 lg:pb-24 lg:pt-20">
+            <div className="max-w-2xl">
+              <div className="inline-flex items-center gap-2 rounded-full border border-ink/12 bg-white/70 px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.13em] text-ink/55 backdrop-blur">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#4C9A2A]" />
+                Provador virtual para moda
+              </div>
+
+              <h1 className="mt-5 font-display text-[40px] font-extrabold leading-[0.95] tracking-[-0.05em] text-ink sm:text-[64px] lg:text-[72px]">
+                O tamanho certo{" "}
+                <br className="hidden sm:block" />
+                na{" "}
+                <span className="relative inline-block">
+                  <span className="absolute inset-x-0 bottom-1 top-[58%] -z-0 -rotate-1 rounded-sm bg-lime" aria-hidden="true" />
+                  <span className="relative">primeira compra.</span>
+                </span>
+              </h1>
+
+              <p className="mt-6 max-w-xl text-base leading-7 text-ink/60 sm:text-lg sm:leading-8">
+                O uSize usa as tabelas de medidas da sua loja para recomendar o
+                tamanho ideal a cada cliente, direto na página do produto. Menos
+                trocas, menos frete reverso e mais confiança para comprar.
+              </p>
+
+              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
+                <Link
+                  href="/assinar?plano=pro"
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-ink px-7 py-3.5 text-sm font-bold text-cream shadow-soft transition-transform hover:-translate-y-0.5"
+                >
+                  Assinar agora
+                  <Icon name="arrow-right" className="h-4 w-4" />
+                </Link>
+                <DemoLauncher
+                  label="Ver demonstração"
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full border border-ink/15 bg-white/60 px-7 py-3.5 text-sm font-bold text-ink backdrop-blur transition hover:border-ink/30 hover:bg-white"
+                />
+              </div>
+
+              <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 text-xs font-medium text-ink/45">
+                <span className="flex items-center gap-1.5">
+                  <Icon name="check" className="h-3.5 w-3.5 text-[#4C9A2A]" strokeWidth={2.5} />
+                  7 dias de garantia
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Icon name="check" className="h-3.5 w-3.5 text-[#4C9A2A]" strokeWidth={2.5} />
+                  Sem fidelidade
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <Icon name="check" className="h-3.5 w-3.5 text-[#4C9A2A]" strokeWidth={2.5} />
+                  Integração assistida
+                </span>
+              </div>
+            </div>
+
+            <div className="relative mx-auto w-full max-w-[460px] lg:max-w-none">
+              <div className="absolute left-1/2 top-1/2 h-[360px] w-[360px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-lime/70 blur-3xl" aria-hidden="true" />
+              <div className="relative mx-auto flex w-fit rotate-[-2deg] items-center justify-center py-6">
+                <div className="relative aspect-[351/635] w-[248px] overflow-hidden rounded-[36px] shadow-[0_50px_90px_-35px_rgba(17,17,16,0.55)] sm:w-[286px]">
+                  <Image
+                    src="/dollPage_phonenew.gif"
+                    alt="Provador virtual uSize mostrando a recomendação de tamanho"
+                    fill
+                    unoptimized
+                    priority
+                    sizes="(max-width: 640px) 248px, 286px"
+                    className="object-cover"
+                  />
+                  <Image
+                    src="/blankPhone.png"
+                    alt=""
+                    fill
+                    priority
+                    sizes="(max-width: 640px) 248px, 286px"
+                    className="pointer-events-none z-10 object-cover"
+                  />
+                </div>
+
+                <div className="absolute -left-4 top-14 z-20 animate-float rounded-2xl border border-ink/10 bg-white p-3 shadow-soft sm:-left-10 sm:p-3.5">
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Recomendado</p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="grid h-9 w-9 place-items-center rounded-full bg-ink font-display text-base font-extrabold text-lime">
+                      M
+                    </span>
+                    <div className="text-[11px] leading-4">
+                      <p className="font-semibold text-ink">Caimento ideal</p>
+                      <p className="text-ink/45">baseado nas medidas</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  className="absolute -right-2 bottom-20 z-20 rotate-2 rounded-2xl border border-ink/10 bg-white p-3 shadow-soft sm:-right-6 sm:p-3.5"
+                  style={{ animationDelay: "1.2s" }}
+                >
+                  <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink/40">Trocas</p>
+                  <p className="mt-0.5 font-display text-xl font-extrabold text-ink">
+                    −38%<span className="ml-1 text-[10px] font-semibold text-ink/35">potencial</span>
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Logos */}
+        <section className="border-b border-ink/10 bg-cream py-8">
+          <div className="mx-auto max-w-7xl px-5 sm:px-8">
+            <p className="text-center text-[11px] font-bold uppercase tracking-[0.18em] text-ink/35">
+              Integra com as plataformas que a sua loja já usa
+            </p>
+          </div>
+          <div className="mt-5">
+            <InfiniteLooper speed={32} direction="left">
+              {PARTNER_LOGOS.map((logo) => (
+                <div key={logo.src} className="mx-5 flex h-14 w-36 items-center justify-center sm:mx-8 sm:w-44">
+                  <Image
+                    src={logo.src}
+                    alt={logo.alt}
+                    width={150}
+                    height={44}
+                    className="h-8 w-auto max-w-[130px] object-contain opacity-55 transition hover:opacity-90 sm:h-9"
+                  />
+                </div>
+              ))}
+            </InfiniteLooper>
+          </div>
+        </section>
+
+        {/* Problem / outcome */}
+        <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24">
+          <div className="grid gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:items-center lg:gap-16">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/40">O problema não é a cliente</p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight tracking-[-0.035em] sm:text-5xl">
+                Toda troca custa duas vezes: no frete e na confiança.
+              </h2>
+              <p className="mt-4 max-w-lg text-base leading-7 text-ink/55">
+                Quem compra online não consegue provar. Quando o tamanho vem errado,
+                a loja paga o frete reverso, perde margem e corre o risco de perder a
+                cliente. O uSize resolve isso com a informação que a sua loja já tem:
+                as medidas.
+              </p>
+              <Link
+                href="/#como-funciona"
+                className="mt-6 inline-flex items-center gap-1.5 text-sm font-bold text-ink underline decoration-ink/20 underline-offset-4 hover:decoration-ink"
+              >
+                Ver como funciona
+                <Icon name="arrow-right" className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-ink/35">Sem o uSize</p>
+                <ul className="mt-3 space-y-3 text-sm text-ink/55">
+                  {[
+                    "Cliente escolhe no chute e pede dois tamanhos",
+                    "Troca, frete reverso e estoque parado",
+                    "Tabela de medidas escondida no rodapé",
+                    "Atendimento repetindo as mesmas medidas",
+                  ].map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-coral" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-[22px] bg-ink p-5 text-cream shadow-soft">
+                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-lime">Com o uSize</p>
+                <ul className="mt-3 space-y-3 text-sm text-cream/75">
+                  {[
+                    "Tamanho recomendado a partir da sua tabela",
+                    "Menos troca e menos frete reverso",
+                    "Provador no lugar certo: página do produto",
+                    "Cliente compra com segurança na primeira vez",
+                  ].map((item) => (
+                    <li key={item} className="flex items-start gap-2.5">
+                      <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0 text-lime" strokeWidth={2.5} />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="rounded-[22px] border border-ink/10 bg-white p-5 shadow-card sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-11 w-11 place-items-center rounded-2xl bg-lime">
+                      <Icon name="ruler" className="h-5 w-5" />
+                    </span>
+                    <div>
+                      <p className="text-sm font-bold">Funciona com a tabela que você já tem</p>
+                      <p className="text-xs text-ink/45">P, M, G ou numeração 36–48. Você decide as colunas.</p>
+                    </div>
+                  </div>
+                  <Link href="/assinar?plano=essencial" className="text-xs font-bold text-ink underline">
+                    Começar com 3 tabelas
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* How it works */}
+        <section id="como-funciona" className="border-y border-ink/10 bg-[#EFEADD]">
+          <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24">
+            <div className="mx-auto max-w-2xl text-center">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/40">Como funciona</p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.035em] sm:text-5xl">
+                Três passos. Nenhum projeto de seis meses.
+              </h2>
+              <p className="mt-4 text-base leading-7 text-ink/55">
+                Você configura uma vez. O provador usa os dados todos os dias, na
+                página de cada produto.
+              </p>
+            </div>
+
+            <div className="mt-12 grid gap-4 md:grid-cols-3">
+              {STEPS.map((step, index) => (
+                <div
+                  key={step.number}
+                  className="relative flex flex-col rounded-[24px] border border-ink/10 bg-white p-6 shadow-card"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="font-display text-4xl font-extrabold tracking-[-0.05em] text-ink/15">
+                      {step.number}
+                    </span>
+                    <span className="grid h-10 w-10 place-items-center rounded-full bg-lime">
+                      <Icon name={index === 0 ? "table" : index === 1 ? "ruler" : "sparkles"} className="h-5 w-5" />
+                    </span>
+                  </div>
+                  <h3 className="mt-5 font-display text-xl font-extrabold">{step.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-ink/55">{step.text}</p>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-8 flex flex-col items-center justify-between gap-4 rounded-[24px] border border-ink/10 bg-white/60 p-5 sm:flex-row sm:p-6">
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-cream">
+                  <Icon name="plug" className="h-5 w-5" />
+                </span>
+                <p className="text-sm leading-6 text-ink/60">
+                  <span className="font-bold text-ink">Já tem e-commerce?</span> A integração é via API,
+                  com uma chave por loja. A gente ajuda o seu time a ligar.
+                </p>
+              </div>
+              <DemoLauncher
+                label="Testar o provador"
+                className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-bold text-cream"
               />
             </div>
           </div>
-        </div>
-      </div>
+        </section>
 
-      <div className="bg-neutral-200 rounded-2xl ml-2 shadow-2xl py-6 px-5">
-        <h2 className={`text-4xl text-center ${bebas.className} m-5`}>
-          Com um toque de tecnologia, encontramos o tamanho ideal para seu
-          cliente !
-        </h2>
-      </div>
-      <div className="flex flex-col mt-20">
-        <h1 className={`${robotao.className} text-center text-5xl`}>
-          Integrado com seu E-Commerce
-        </h1>
-        <div className=" min-w-full mt-10">
-          <InfiniteLooper speed={8} direction="left">
-            {images.map((v, i) => (
-              <Image key={i} src={v} alt={v} height={50} width={150}></Image>
+        {/* Features */}
+        <section id="recursos" className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+            <div className="max-w-2xl">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/40">Recursos</p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.035em] sm:text-5xl">
+                Tudo que o provador precisa. Nada que atrapalha.
+              </h2>
+            </div>
+            <p className="max-w-sm text-sm leading-6 text-ink/50">
+              Um produto enxuto para lojas de moda que querem vender com mais
+              assertividade — sem aumentar o time de tecnologia.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map((feature) => (
+              <article
+                key={feature.title}
+                className="group rounded-[22px] border border-ink/10 bg-white p-6 shadow-card transition-transform duration-300 hover:-translate-y-1"
+              >
+                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-cream text-ink transition-colors group-hover:bg-lime">
+                  <Icon name={feature.icon} className="h-5 w-5" />
+                </span>
+                <h3 className="mt-5 font-display text-lg font-extrabold">{feature.title}</h3>
+                <p className="mt-2 text-sm leading-6 text-ink/55">{feature.text}</p>
+              </article>
             ))}
-          </InfiniteLooper>
-        </div>
-      </div>
-      <div ref={sobreRef} id="sobre" className="flex flex-col mt-10 mx-8 bg-neutral-100 shadow-lg px-5 rounded-2xl">
-        <h1 className={`text-2xl mt-10 ${robotao.className}`}>Sobre</h1>
-        <p className={`p-5 mb-5 ${roboto.className}`}>
-          uSize é um aplicativo web de provador virtual de roupas. Utilizando a
-          tabela de medidas das roupas da sua loja, nosso algoritmo vai colher
-          as medidas do usuário e retornar um tamanho recomendado otimizado,
-          trazendo mais assertividade ao comprar.
-        </p>
-      </div>
-      <div className="flex flex-col mt-10 mx-8 bg-neutral-100 shadow-lg px-5 rounded-2xl">
-        <h1 className={`text-2xl mt-10 ${robotao.className}`}>Reduzindo a sua logística</h1>
-        <p className={`p-5 mb-5 ${roboto.className}`}>
-          Lojas usando o provador virtual uSize têm uma significativa redução nas taxas de devoluções e trocas (até -50%). Menos gastos com frete, menos tempo gerenciando estoque. Mais clientes satisfeitos que voltam pra comprar mais
-        </p>
-      </div>
-      
-      <div className="flex flex-col mt-10 mx-8 bg-neutral-100 shadow-lg px-5 rounded-2xl">
-        <h1 className={`text-2xl mt-10 ${robotao.className}`}>
-          Como Funciona a Integração?
-        </h1>
-        <p className={`p-5 mb-5 ${roboto.className}`}>
-          Vamos inserir um botão como esse abaixo dentro da página de produto do
-          seu site. Nosso algoritmo vai identificar automaticamente a foto do
-          produto,sua categoria e sua tabela de medidas, retornando um tamanho otimizado pra cada tipo
-          de peça da sua loja.
-        </p>
-        <button
-          className=" self-center flex shadow-xl rounded-md px-5 py-2 mb-10 text-xl"
-          onClick={() => handleModal()}
-        >
-          <Image
-            className="relative right-1"
-            src={"/uSizeSymbol.png"}
-            width={42}
-            height={42}
-            alt="uSize hanger icon"
-          />
-          Provador Virtual
-        </button>
-      </div>
-      <div className="flex flex-col mt-10 mx-8 bg-neutral-100 shadow-lg px-5 rounded-2xl">
-        <h1 className={`text-2xl mt-10 ${robotao.className}`}>Fita Métrica Personalizada</h1>
-        <p className={`p-5 mb-5 ${roboto.className}`}>
-         Seu cliente não sabe as próprias medidas? Vamos disponibilizar um pdf personalizado com sua marca, com instruções para imprimir e montar uma fita métrica. Assim podemos eliminar qualquer dúvida do seu cliente quanto ao caimento da roupa com o nosso modo &quot;Medidas Exatas&quot;
-        </p>
-      </div>
+          </div>
+        </section>
 
+        {/* Calculator */}
+        <section className="border-y border-ink/10 bg-[#EFEADD]">
+          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-[0.85fr_1.15fr] lg:items-center">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/40">Faça as contas</p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.035em] sm:text-5xl">
+                Quanto custa errar o tamanho?
+              </h2>
+              <p className="mt-4 max-w-md text-base leading-7 text-ink/55">
+                Ajuste os números da sua loja e veja uma estimativa conservadora do
+                que deixa de ser perdido quando a cliente acerta o tamanho na
+                primeira compra.
+              </p>
+              <ul className="mt-6 space-y-2.5 text-sm text-ink/55">
+                <li className="flex items-center gap-2">
+                  <Icon name="check" className="h-4 w-4 text-[#4C9A2A]" strokeWidth={2.5} />
+                  Sem planilha: a conta é automática
+                </li>
+                <li className="flex items-center gap-2">
+                  <Icon name="check" className="h-4 w-4 text-[#4C9A2A]" strokeWidth={2.5} />
+                  Use os números reais do seu painel
+                </li>
+              </ul>
+            </div>
+            <SavingsCalculator />
+          </div>
+        </section>
 
-      <div className="flex bg-neutral-700 p-5 flex-col mt-10">
-        <h1 className="text-white text-5xl text-center mb-6">
-          Planos de Assinatura
-        </h1>
-        <div className="flex flex-col lg:flex-row">
-          <Card info={cardInfoSilver} />
-          <Card info={cardInfoGold} />
-          <Card info={cardInfoDiamond} />
-        </div>
-      </div>
+        {/* Pricing */}
+        <section id="planos" className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/40">Planos</p>
+            <h2 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.035em] sm:text-5xl">
+              Um plano para cada fase da loja.
+            </h2>
+            <p className="mt-4 text-base leading-7 text-ink/55">
+              Assinatura mensal no cartão, sem taxa de instalação e sem fidelidade.
+              Cancele quando quiser.
+            </p>
+          </div>
 
-      <ContactForm />
+          <div className="mt-12 grid gap-5 lg:grid-cols-3">
+            {PLAN_LIST.map((plan) => (
+              <PlanCard key={plan.id} plan={plan} />
+            ))}
+          </div>
 
-      <footer className="flex flex-col items-center py-6 text-sm text-gray-500">
-        <p>&copy; {new Date().getFullYear()} uSize. Todos os direitos reservados.</p>
-        <Link href="/politica-de-privacidade" className="underline mt-1">
-          Política de Privacidade
-        </Link>
-      </footer>
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 rounded-[20px] border border-ink/10 bg-white/60 p-4 text-center text-xs text-ink/45 sm:flex-row sm:gap-6">
+            <span className="flex items-center gap-1.5">
+              <Icon name="shield" className="h-4 w-4" />
+              7 dias de garantia
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Icon name="card" className="h-4 w-4" />
+              Pagamento via Mercado Pago
+            </span>
+            <span className="flex items-center gap-1.5">
+              <Icon name="lock" className="h-4 w-4" />
+              Ambiente seguro
+            </span>
+          </div>
+        </section>
 
-    <ColorTest></ColorTest>
-    </main>
+        {/* FAQ */}
+        <section id="faq" className="border-t border-ink/10 bg-[#EFEADD]">
+          <div className="mx-auto grid max-w-7xl gap-10 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-[0.7fr_1.3fr]">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink/40">Dúvidas</p>
+              <h2 className="mt-3 font-display text-3xl font-extrabold tracking-[-0.035em] sm:text-5xl">
+                Perguntas frequentes.
+              </h2>
+              <p className="mt-4 max-w-sm text-base leading-7 text-ink/55">
+                Não achou o que procurava? Mande a sua dúvida no formulário abaixo —
+                respondemos em até 1 dia útil.
+              </p>
+              <a
+                href="mailto:contato@usize.app"
+                className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-ink underline decoration-ink/20 underline-offset-4 hover:decoration-ink"
+              >
+                <Icon name="mail" className="h-4 w-4" />
+                contato@usize.app
+              </a>
+            </div>
+            <Faq />
+          </div>
+        </section>
+
+        {/* Contact */}
+        <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 sm:py-24">
+          <ContactForm />
+        </section>
+
+        {/* Final CTA */}
+        <section className="mx-auto max-w-7xl px-5 pb-16 sm:px-8 sm:pb-24">
+          <div className="relative overflow-hidden rounded-[28px] bg-ink px-6 py-12 text-cream sm:px-12 sm:py-16">
+            <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-lime/20 blur-3xl" aria-hidden="true" />
+            <div className="relative flex flex-col items-start justify-between gap-8 lg:flex-row lg:items-center">
+              <div className="max-w-2xl">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-lime">Sua loja mais assertiva</p>
+                <h2 className="mt-3 font-display text-3xl font-extrabold leading-tight tracking-[-0.035em] sm:text-5xl">
+                  Comece a vender o tamanho certo hoje.
+                </h2>
+                <p className="mt-3 max-w-lg text-sm leading-7 text-cream/55 sm:text-base">
+                  Assine em minutos, cadastre suas tabelas e conecte o provador ao
+                  seu e-commerce. Se não fizer sentido em 7 dias, devolvemos.
+                </p>
+              </div>
+              <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
+                <Link
+                  href="/assinar?plano=pro"
+                  className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-lime px-7 py-3.5 text-sm font-bold text-ink transition-transform hover:-translate-y-0.5"
+                >
+                  Assinar agora
+                  <Icon name="arrow-right" className="h-4 w-4" />
+                </Link>
+                <Link
+                  href="/entrar"
+                  className="inline-flex min-h-[52px] items-center justify-center rounded-full border border-cream/20 px-7 py-3.5 text-sm font-bold text-cream hover:bg-cream/5"
+                >
+                  Já sou cliente
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <SiteFooter />
+    </div>
   );
 }
-
-// export async function getServerSideProps() {
-//   return { props: { data: "data" } };
-// }

@@ -1,0 +1,312 @@
+# uSize SaaS — operação, pagamentos e integração
+
+Documento de referência para a parte comercial do uSize: checkout, assinaturas,
+provisionamento de lojas, painel e API de tabelas de medidas.
+
+## 1. Visão geral
+
+O uSize é vendido como assinatura mensal self-serve:
+
+- **Landing** (`/`) apresenta o produto e os planos.
+- **Checkout** (`/assinar`) cria a conta e a assinatura no Mercado Pago Checkout Pro.
+- **Confirmação** (`/obrigado`) consulta o status real no Mercado Pago e libera o painel.
+- **Painel** (`/painel`) permite cadastrar tabelas, copiar a chave da loja e cancelar a assinatura.
+- **API do tenant** (`/api/tenant/me`) entrega as tabelas para o app do provador.
+- **Webhook** (`/api/webhooks/mercadopago`) mantém o status da assinatura sincronizado.
+
+```
+Cliente → /assinar → POST /api/checkout → Mercado Pago (init_point)
+                                          │
+                        ┌─────────────────┴─────────────────┐
+                        │ webhook (preapproval/pagamento)    │ back_url (/obrigado)
+                        ▼                                    ▼
+                 /api/webhooks/mercadopago           GET /api/checkout/status
+                        │                                    │
+                        └──────────────► banco ◄─────────────┘
+                                          │
+                                   /painel + e-mail de acesso
+```
+
+## 2. Stack e custo
+
+| Peça | Serviço | Observação |
+| --- | --- | --- |
+| Site/API | Vercel (Next.js Pages Router) | Plano Pro (~US$ 20/mês) para uso comercial |
+| Banco | Turso/libSQL | Free tier generoso; local via `file:./data/usize.db` |
+| E-mail | Resend | 3.000 e-mails/mês grátis; domínio verificado |
+| Pagamento | SDK oficial `mercadopago` | Checkout Pro + preapproval recorrente |
+| Sessão | JWT assinado (`jose`) | Cookie HttpOnly, 30 dias |
+
+Custo fixo baixo: basicamente Vercel Pro + domínio. O restante é variável por venda.
+Não há servidor de banco para administrar: o Turso é gerenciado.
+
+### Por que Mercado Pago (e não Stripe agora)
+
+- Conta já existente e experiência prévia com a API.
+- Cartão nacional, parcelamento e Pix no checkout; público brasileiro.
+- Checkout Pro resolve 3DS, PCI e antifraude; não tocamos em dados de cartão.
+- Stripe Billing tem portal do cliente, dunning e proração melhores, mas exige nova
+  conta, configuração fiscal e mais manutenção. Vale reavaliar quando o MRR justificar;
+  a camada de assinatura está isolada em `lib/mercadopago.ts` (SDK oficial) e
+  `lib/subscription.ts`.
+
+## 3. Configuração do Mercado Pago
+
+1. Crie/abra uma aplicação em <https://www.mercadopago.com.br/developers/panel>.
+2. Copie o **Access Token** de produção (ou `TEST-...` para testes) para
+   `MERCADOPAGO_ACCESS_TOKEN`.
+3. Em **Webhooks**, cadastre a URL:
+   `https://SEU_DOMINIO/api/webhooks/mercadopago`
+4. Marque os eventos de assinatura:
+   - `subscription_preapproval` (mudanças na assinatura)
+   - `subscription_authorized_payment` (cobranças recorrentes)
+   - opcionalmente `payment`
+5. Copie o **secret** da assinatura do webhook para `MERCADOPAGO_WEBHOOK_SECRET`.
+6. Garanta que `PUBLIC_BASE_URL` seja o domínio HTTPS público. O `back_url` do
+   checkout aponta para `/obrigado`.
+
+O fluxo usado é **Checkout Pro com preapproval pendente**, implementado com o SDK
+oficial `mercadopago`:
+
+```ts
+const preapproval = new PreApproval(config);
+const response = await preapproval.create({
+  body: {
+    reason: "uSize Pro - assinatura mensal",
+    external_reference: "<account_id>",
+    payer_email: "cliente@loja.com",
+    back_url: "https://SEU_DOMINIO/obrigado",
+    status: "pending",
+    auto_recurring: {
+      frequency: 1,
+      frequency_type: "months",
+      transaction_amount: 149.9,
+      currency_id: "BRL",
+    },
+  },
+});
+```
+
+A resposta traz `id`, `init_point` e `sandbox_init_point`. O cliente é redirecionado
+para o `init_point`; o status **não** é liberado pelo redirect. A liberação acontece
+somente quando `/api/checkout/status` ou o webhook confirma `authorized` na API do
+Mercado Pago.
+
+> Webhooks sempre reconsultam o recurso na API (`GET /preapproval/:id` ou
+> `GET /authorized_payments/:id`). O corpo da notificação nunca é fonte de verdade.
+
+## 4. Variáveis de ambiente
+
+Copie `.env.example` para `.env.local` e preencha:
+
+| Variável | Obrigatória em produção | Função |
+| --- | --- | --- |
+| `PUBLIC_BASE_URL` | sim | links de e-mail, retorno do checkout |
+| `NEXT_PUBLIC_SITE_URL` | sim | canonical e Open Graph no build |
+| `AUTH_SECRET` | sim | assina sessão e cookie de checkout (32+ chars) |
+| `TURSO_DATABASE_URL` | sim | `libsql://...` em produção |
+| `TURSO_AUTH_TOKEN` | sim | token do banco Turso |
+| `MERCADOPAGO_ACCESS_TOKEN` | sim | API do Mercado Pago (SDK oficial) |
+| `MERCADOPAGO_WEBHOOK_SECRET` | sim | valida assinatura do webhook |
+| `PAYMENTS_MOCK` | **não** | `1` só em desenvolvimento |
+| `RESEND_API_KEY` | sim | e-mails de acesso/contato |
+| `EMAIL_FROM` | sim | remetente verificado no Resend |
+| `CONTACT_EMAIL` | sim | recebe contatos e avisos de venda |
+
+Gere o segredo com:
+
+```bash
+openssl rand -base64 32
+```
+
+> **GitHub x Vercel:** o deploy é feito pelo **Vercel GitHub App**. Ele não lê
+> GitHub Secrets; portanto `MERCADOPAGO_ACCESS_TOKEN` e
+> `MERCADOPAGO_WEBHOOK_SECRET` precisam estar nas variáveis de ambiente da Vercel
+> (Production e Preview). Os workflows do GitHub Actions apenas validam PR,
+> versão e release. Se você trocar para deploy via GitHub Actions, será preciso
+> um workflow próprio com `VERCEL_TOKEN` e sincronização de env.
+
+## 5. Banco de dados
+
+Tabelas criadas automaticamente na primeira operação:
+
+- `accounts` — loja, e-mail, plano, status, IDs do Mercado Pago, chave da API;
+- `login_tokens` — hashes de links mágicos, uso único, 20 minutos;
+- `measurement_tables` — tabelas por conta, corpo em JSON;
+- `webhook_events` — deduplicação e auditoria de notificações.
+
+Status de conta: `pending`, `active`, `past_due`, `paused`, `canceled`.
+A função `hasAccess()` em `lib/subscription.ts` centraliza a regra:
+
+- `active` → acesso;
+- `past_due` → acesso durante a tolerância de 7 dias (`graceUntil`);
+- `canceled` → acesso até `currentPeriodEnd`;
+- `pending`/`paused` → sem edição.
+
+### Criar banco no Turso
+
+```bash
+turso auth login
+turso db create usize
+turso db show usize --url       # TURSO_DATABASE_URL
+turso db tokens create usize    # TURSO_AUTH_TOKEN
+```
+
+## 6. Desenvolvimento local
+
+```bash
+cp .env.example .env.local
+# Edite AUTH_SECRET e deixe PAYMENTS_MOCK=1
+
+npm install
+npm run dev
+```
+
+Com `PAYMENTS_MOCK=1` e `NODE_ENV !== "production"`:
+
+- `/assinar` não chama o Mercado Pago;
+- a conta é ativada na hora e a sessão é criada;
+- o painel abre direto em `/painel?bemvindo=1`.
+
+Sem `RESEND_API_KEY`, os links mágicos e e-mails são impressos no console e a API
+devolve `devLink` no JSON (apenas em desenvolvimento). Para testar o fluxo real do
+Mercado Pago localmente, use um túnel HTTPS (ngrok/cloudflared) e configure o webhook
+com a URL pública.
+
+## 7. Rotas
+
+### Páginas
+
+| Rota | Descrição |
+| --- | --- |
+| `/` | landing e planos |
+| `/assinar?plano=pro` | checkout |
+| `/obrigado` | polling do status da assinatura |
+| `/entrar` | solicita link mágico |
+| `/painel` | visão geral |
+| `/painel/medidas` | CRUD de tabelas (editor + CSV) |
+| `/painel/integracao` | chave, endpoint e exemplos |
+| `/painel/assinatura` | status e cancelamento |
+| `/termos`, `/politica-de-privacidade` | legal |
+
+### APIs
+
+| Método | Rota | Auth | Função |
+| --- | --- | --- | --- |
+| POST | `/api/checkout` | pública + rate limit | cria conta/preapproval |
+| GET | `/api/checkout/status` | cookie de checkout/sessão | status real da assinatura |
+| POST | `/api/auth/request-link` | pública + rate limit | envia link mágico |
+| GET | `/api/auth/verify?token=` | token | consome link e cria sessão |
+| POST | `/api/auth/logout` | sessão | encerra sessão |
+| POST | `/api/subscription/cancel` | sessão | cancela no MP e sincroniza |
+| GET/POST | `/api/tables` | sessão | lista/cria tabelas |
+| GET/PUT/DELETE | `/api/tables/:id` | sessão | lê/edita/exclui |
+| POST | `/api/account/update` | sessão | nome/URL da loja |
+| POST | `/api/account/rotate-key` | sessão | gira a chave da API |
+| GET | `/api/tenant/me` | `X-Api-Key` | tabelas para o provador |
+| POST | `/api/webhooks/mercadopago` | assinatura HMAC | sincroniza assinatura |
+| POST | `/api/sendEmail` | pública + rate limit | contato/LGPD |
+
+### Exemplo da API do tenant
+
+```bash
+curl https://SEU_DOMINIO/api/tenant/me \
+  -H "X-Api-Key: usize_..."
+```
+
+Resposta (resumida):
+
+```json
+{
+  "account": {
+    "storeName": "Ateliê Maré",
+    "planName": "Pro",
+    "status": "active",
+    "limits": { "maxTables": null, "maxVisits": 50000 }
+  },
+  "tables": [
+    {
+      "name": "Camisetas básicas",
+      "category": "Blusa / Camiseta",
+      "columns": ["Busto", "Cintura", "Quadril"],
+      "sizes": [
+        { "name": "P", "values": ["88", "70", "96"] },
+        { "name": "M", "values": ["94", "76", "102"] }
+      ]
+    }
+  ]
+}
+```
+
+A API retorna `401` para chave inválida, `402` para assinatura inativa e
+`Cache-Control: no-store`. Faça a chamada no servidor da loja e mantenha a chave
+fora do navegador do consumidor final.
+
+## 8. Runbook
+
+### Cliente pagou e não recebeu acesso
+
+1. Verifique se o webhook está configurado e se `MERCADOPAGO_WEBHOOK_SECRET` confere.
+2. Consulte a conta:
+   ```sql
+   SELECT id, email, status, mp_preapproval_id, current_period_end
+   FROM accounts WHERE email_normalized = 'cliente@loja.com';
+   ```
+3. Abra `/obrigado` no navegador do cliente ou peça para ele entrar em `/entrar`.
+   O endpoint `/api/checkout/status` reconsulta a API do Mercado Pago.
+4. Se o preapproval estiver `authorized`, o status será atualizado para `active` e o
+   e-mail de boas-vindas é enviado uma única vez.
+
+### Cancelamento
+
+O cliente cancela em `/painel/assinatura`. A API chama `PUT /preapproval/:id` com
+`status: "canceled"`, registra `canceledAt` e mantém o acesso até `currentPeriodEnd`.
+O webhook confirma a mudança. Reembolsos são feitos manualmente no painel do
+Mercado Pago.
+
+### Falha de cobrança
+
+`subscription_authorized_payment` com status rejeitado marca a conta como `past_due`
+e cria `graceUntil` de 7 dias. Novas tentativas aprovadas reativam automaticamente.
+Se o cliente não regularizar, a edição é bloqueada, mas os dados permanecem.
+
+### Troca de plano
+
+Ainda é manual (baixo volume): ajuste o valor da assinatura no Mercado Pago, atualize
+`plan_id` da conta e avise o cliente. Quando houver volume, implementar troca via
+`PUT /preapproval/:id` e proração.
+
+### Recompra e cobrança duplicada
+
+O checkout reutiliza uma assinatura `pending` existente e envia o link salvo, em vez
+de criar outra. Contas `past_due` ou `paused` são bloqueadas com HTTP 409 e orientadas
+ao suporte: recriar a assinatura nesses casos poderia gerar cobrança duplicada se a
+antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
+
+## 9. Checklist de produção
+
+- [ ] `AUTH_SECRET` forte e exclusivo
+- [ ] `TURSO_DATABASE_URL` + `TURSO_AUTH_TOKEN` configurados
+- [ ] `MERCADOPAGO_ACCESS_TOKEN` na Vercel (Production e Preview)
+- [ ] `MERCADOPAGO_WEBHOOK_SECRET` na Vercel (Production e Preview)
+- [ ] Webhook cadastrado com os eventos de assinatura e secret configurado
+- [ ] `PAYMENTS_MOCK` ausente ou `0`
+- [ ] Domínio do Resend verificado; `EMAIL_FROM` e `CONTACT_EMAIL` corretos
+- [ ] `PUBLIC_BASE_URL` com o domínio final (sem barra no fim)
+- [ ] `NEXT_PUBLIC_SITE_URL` com o domínio final
+- [ ] Teste completo com cartão real e reembolso do valor
+- [ ] Teste de cancelamento e de falha de pagamento (cartão recusado)
+- [ ] Backup/export do Turso agendado
+- [ ] Política de privacidade e termos revisados juridicamente
+
+## 10. Limitações conhecidas
+
+- O link mágico é a única forma de acesso; não há senha nem 2FA.
+- Limite de visitas do plano ainda não é medido no app do provador; a API entrega o
+  limite, mas o controle efetivo depende da integração.
+- Não há portal do cliente do Mercado Pago; cartão é atualizado no checkout.
+- Não há troca de plano self-service nem proração automática.
+- Rate limit em memória: suficiente para uma instância, mas não distribuído. Para
+  escala, usar Upstash Redis.
+- Webhooks são a fonte de verdade para cobranças recorrentes; mantenha o endpoint
+  público e monitore falhas.
