@@ -1,38 +1,89 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# uSize
 
-## Getting Started
+Landing page e painel SaaS do uSize — provador virtual para e-commerce de moda.
 
-First, run the development server:
+O cliente assina um plano, paga no cartão via Mercado Pago Checkout Pro, recebe
+acesso por link mágico e cadastra as tabelas de medidas da loja. O e-commerce
+consome essas tabelas pela API do tenant.
+
+## Stack
+
+- Next.js 15 (Pages Router), React 19, TypeScript
+- Tailwind CSS
+- Turso/libSQL (contas, assinaturas e tabelas)
+- SDK oficial `mercadopago` (assinatura recorrente)
+- Resend (links de acesso e contato)
+- Deploy na Vercel
+
+## Rodando local
 
 ```bash
+cp .env.example .env.local
+# Preencha AUTH_SECRET; para testar sem Mercado Pago, mantenha PAYMENTS_MOCK=1
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abra <http://localhost:3000>. O fluxo completo de assinatura em modo simulado
+está disponível em `/assinar`.
 
-You can start editing the page by modifying `pages/index.tsx`. The page auto-updates as you edit the file.
+## Scripts
 
-[API routes](https://nextjs.org/docs/api-routes/introduction) can be accessed on [http://localhost:3000/api/hello](http://localhost:3000/api/hello). This endpoint can be edited in `pages/api/hello.ts`.
+```bash
+npm run dev     # desenvolvimento
+npm run build   # build de produção
+npm run start   # produção
+npm run lint    # ESLint
+npm run typecheck # TypeScript
+npm test        # testes unitários (tsx + node:test)
+npm run version:next # versão usada pelo CI
+```
 
-The `pages/api` directory is mapped to `/api/*`. Files in this directory are treated as [API routes](https://nextjs.org/docs/api-routes/introduction) instead of React pages.
+## Documentação
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+O guia de pagamentos, provisionamento, API, runbook e checklist de produção está
+em [`docs/SAAS.md`](docs/SAAS.md).
 
-## Learn More
+## CI
 
-To learn more about Next.js, take a look at the following resources:
+Os workflows em `.github/workflows/` são idênticos aos do `the-size-picker`:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- validação de PR com Conventional Commits, lint, typecheck, testes e build;
+- preview de versão e alinhamento do `package.json`;
+- criação de tag/GitHub Release na `main`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
+Não há workflow de deploy: quem publica é o **Vercel GitHub App**, já instalado.
+Por isso `MERCADOPAGO_ACCESS_TOKEN` (e `MERCADOPAGO_WEBHOOK_SECRET`) deve ser
+configurada nas variáveis de ambiente da Vercel, em Production e Preview.
+GitHub Secrets servem para os checks do CI, não para o runtime da Vercel.
 
-## Deploy on Vercel
+## Estrutura
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```
+pages/
+  index.tsx                 landing
+  assinar.tsx               checkout
+  obrigado.tsx              confirmação/polling
+  entrar.tsx                link mágico
+  painel/                   visão geral, medidas, integração, assinatura
+  api/                      checkout, auth, tabelas, webhook, tenant
+components/                 UI da landing e do painel
+lib/
+  plans.ts                  planos e preços
+  db.ts / repo.ts           Turso e repositório
+  auth.ts                   JWT, cookies e links mágicos
+  mercadopago.ts            SDK oficial, assinatura e webhook
+  subscription.ts           regras de acesso e sincronização
+  email.ts                  e-mails transacionais
+  validation.ts             validação e CSV
+docs/SAAS.md                operação do SaaS
+scripts/                    CI e versionamento
+.github/workflows/          CI de PR, versão e release
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+## Segurança e LGPD
+
+- Sessão em cookie HttpOnly assinado; links mágicos de uso único e 20 minutos.
+- Nenhum dado de cartão passa pelo uSize.
+- Formulários com consentimento e link para a política de privacidade.
+- Chave da API por loja, com rotação pelo painel.

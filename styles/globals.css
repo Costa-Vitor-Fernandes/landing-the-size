@@ -3,30 +3,45 @@
 @tailwind utilities;
 
 :root {
-  --foreground-rgb: 0, 0, 0;
-  --background-start-rgb: 220, 220, 220;
-  --background-end-rgb: 255, 255, 255;
+  --foreground-rgb: 17, 17, 16;
+  --background-rgb: 246, 243, 234;
 }
 
-/* @media (prefers-color-scheme: dark) {
-  :root {
-    --foreground-rgb: 255, 255, 255;
-    --background-start-rgb: 0, 0, 0;
-    --background-end-rgb: 0, 0, 0;
-  }
-} */
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
 
 body {
   color: rgb(var(--foreground-rgb));
-  background: linear-gradient(
-      to bottom,
-      transparent,
-      rgb(var(--background-end-rgb))
-    )
-    rgb(var(--background-start-rgb));
-    margin: 0;
-
+  background: rgb(var(--background-rgb));
+  margin: 0;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
+::selection {
+  background: #d9ff57;
+  color: #111110;
+}
+
+a,
+button,
+input,
+textarea,
+select {
+  -webkit-tap-highlight-color: transparent;
+}
+
+:focus-visible {
+  outline: 2px solid #111110;
+  outline-offset: 3px;
+}
+
+section[id] {
+  scroll-margin-top: 92px;
+}
+
 /* Looper styles */
 @keyframes slideAnim {
   from {
@@ -49,23 +64,22 @@ body {
 }
 
 .looper__innerList[data-animate="true"] .looper__listInstance {
-  animation: slideAnim linear infinite;   
+  animation: slideAnim linear infinite;
 }
 
 .looper__listInstance {
   display: flex;
   width: max-content;
-
+  align-items: center;
   animation: none;
 }
-/* fliping button */
+
+/* Flip button (mantido para componentes legados) */
 .flip-container {
   perspective: 1000px;
 }
 
 .flip-button {
-  /* width: 160px; */
-  /* height: 60px; */
   transform-style: preserve-3d;
   transition: transform 0.5s;
 }
@@ -78,3 +92,35 @@ body {
   backface-visibility: hidden;
 }
 
+/* Utilitários do produto */
+.text-balance {
+  text-wrap: balance;
+}
+
+.grid-fade {
+  mask-image: linear-gradient(to bottom, black 55%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 55%, transparent 100%);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

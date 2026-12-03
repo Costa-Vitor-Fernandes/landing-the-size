@@ -1,62 +1,124 @@
-# uSize — Landing Page
+# uSize — Landing + SaaS
 
-Landing page institucional do uSize, provador virtual para e-commerces.
-Next.js (Pages Router), Tailwind CSS, GSAP, Resend.
+Landing e painel de assinatura do uSize, provador virtual para e-commerces de moda.
+O cliente assina, paga no cartão via Mercado Pago e recebe acesso ao painel para
+cadastrar tabelas de medidas. O e-commerce consome as tabelas pela API do tenant.
 
 ## Stack
-- Next.js 13.5.11 (Pages Router)
-- Tailwind CSS 3.3.2
-- GSAP 3.12 (animações)
-- Resend (envio de e-mails)
+
+- Next.js 15.5 (Pages Router), React 19, TypeScript
+- Tailwind CSS 3.4
+- Turso/libSQL (`@libsql/client`) para contas, assinaturas e tabelas
+- SDK oficial `mercadopago` (Checkout Pro / preapproval recorrente)
+- Resend (links de acesso, contato e avisos)
+- `jose` para sessão JWT assinada
 - Deploy: Vercel
 
 ## Estrutura
+
 ```
 pages/
-  _app.tsx               — App wrapper
-  _document.tsx          — HTML document, meta tags, SEO
-  index.tsx              — Landing page principal
-  politica-de-privacidade.tsx — LGPD / Política de Privacidade
+  index.tsx                     landing
+  assinar.tsx                   checkout (plano + dados + consentimento)
+  obrigado.tsx                  polling do status real da assinatura
+  entrar.tsx                    login por link mágico
+  termos.tsx                    termos de uso
+  politica-de-privacidade.tsx   LGPD
+  painel/
+    index.tsx                   visão geral e checklist
+    medidas.tsx                 CRUD de tabelas (editor + CSV)
+    integracao.tsx              chave da API, endpoint e exemplos
+    assinatura.tsx              status e cancelamento
   api/
-    hello.ts             — Health check
-    sendEmail.tsx        — POST /api/sendEmail (Resend)
+    checkout.ts                 cria conta + preapproval
+    checkout/status.ts          status e liberação de sessão
+    auth/{request-link,verify,logout}.ts
+    tables/{index,[id]}.ts      CRUD autenticado
+    account/{update,rotate-key}.ts
+    subscription/cancel.ts
+    tenant/me.ts                API pública por X-Api-Key
+    webhooks/mercadopago.ts     sincronização + validação HMAC
+    sendEmail.tsx               contato LGPD
 components/
-  AnimatedText.tsx       — Animação GSAP do headline
-  Card.tsx               — Card de planos (Prata/Ouro/Diamante)
-  ColorTest.jsx          — Utilitário de teste de cor (legado)
-  ContactForm.tsx        — Formulário de contato com LGPD
-  FlippingButton.tsx     — Botão "Agende uma demonstração" com flip
-  InfiniteLooper.tsx     — Carrossel infinito de logos
-public/
-  integra/               — Logos de e-commerces parceiros
-styles/
-  globals.css            — Tailwind + animações custom
+  SiteHeader, SiteFooter, Brand, Icons
+  PlanCard, DemoLauncher, SavingsCalculator, Faq, ContactForm
+  PortalLayout, MeasurementEditor
+lib/
+  plans.ts          planos, preços e limites
+  db.ts / repo.ts   Turso e repositório
+  auth.ts           JWT, cookies, link mágico, base URL
+  mercadopago.ts    SDK oficial, preapproval, pagamentos, assinatura de webhook
+  subscription.ts   hasAccess, sync, cancelamento, mock
+  email.ts          templates Resend
+  validation.ts     validação, CSV e sanitização
+  page-auth.ts      guarda de SSR do painel
+docs/SAAS.md        operação, configuração e runbook
+scripts/            CI, versionamento e ignore-build da Vercel
+.github/workflows/  validação de PR, versão e release
 ```
 
 ## Regras
-- Não misturar Pages Router com App Router
-- Manter formulário de contato funcional (Resend)
-- GSAP só pra animações existentes; evitar adicionar novas libs JS pesadas
-- SEO: manter Open Graph, Twitter Cards, canonical
-- LGPD: sempre incluir checkbox de consentimento em formulários
-- Viewport responsivo (width=device-width), sem hacks JS
+
+- Manter Pages Router (não migrar para App Router sem decisão explícita).
+- Nunca liberar acesso apenas pelo redirect do checkout: confirmar via API do
+  Mercado Pago (`/preapproval/:id`) ou webhook.
+- Webhook sempre reconsulta o recurso no Mercado Pago; nunca confiar no corpo.
+- Sessão e checkout usam cookies HttpOnly; não expor token no cliente.
+- Links mágicos: hash SHA-256 no banco, uso único, 20 minutos.
+- Formulários precisam de consentimento LGPD e link para a política.
+- Não armazenar dados de cartão; o checkout é do Mercado Pago.
+- Manter SEO/Open Graph/canonical na landing e `noindex` no painel/checkout.
+- Responsivo de verdade; testar 390px e 1440px.
+- Evitar novas dependências JS pesadas.
 
 ## Variáveis de ambiente
+
 ```
+PUBLIC_BASE_URL=
+NEXT_PUBLIC_SITE_URL=
+AUTH_SECRET=
+TURSO_DATABASE_URL=file:./data/usize.db
+TURSO_AUTH_TOKEN=
+MERCADOPAGO_ACCESS_TOKEN=
+MERCADOPAGO_WEBHOOK_SECRET=
+PAYMENTS_MOCK=1        # somente desenvolvimento
 RESEND_API_KEY=
+EMAIL_FROM=
 CONTACT_EMAIL=
 ```
 
 ## Scripts
-- `npm run dev` — servidor de desenvolvimento
+
+- `npm run dev` — desenvolvimento
 - `npm run build` — build de produção
-- `npm run start` — iniciar produção
+- `npm run start` — produção
 - `npm run lint` — ESLint
+- `npm run typecheck` — TypeScript sem emitir
+- `npm test` — testes de planos, validação, webhook, acesso e repositório
+- `npm run version:next` — cálculo de versão do CI
+
+## CI
+
+Os workflows em `.github/workflows/` são idênticos aos do projeto `the-size-picker`:
+
+- `pr-validation.yml` — detecta mudanças só de docs/CI, valida título/commits
+  (Conventional Commits), lint, typecheck, test e build;
+- `pr-version-preview.yml` — calcula a próxima versão e alinha o `package.json` no PR;
+- `release.yml` — cria tag e GitHub Release na `main`.
+
+Não existe workflow de deploy: o deploy é feito pelo **Vercel GitHub App**, que já
+está instalado globalmente. O `vercel.json` usa `scripts/vercel-ignore-build.mjs`
+para ignorar builds docs/CI-only. Como o app da Vercel não lê GitHub Secrets, a
+credencial `MERCADOPAGO_ACCESS_TOKEN` precisa estar nas variáveis de ambiente da
+Vercel (Production e Preview).
 
 ## Observações
-- Viewport corrigido para responsivo padrão (removido hack width=380/580)
-- SendGrid substituído por Resend (mais simples, seguro, Vercel-native)
-- Input phone corrigido para `type="tel"`
-- Política de privacidade criada em `/politica-de-privacidade`
-- Formulário de contato com consentimento LGPD obrigatório
-- Feedback visual de sucesso/erro nos formulários
+
+- Planos: Essencial R$ 79,90 (3 tabelas), Pro R$ 149,90 (ilimitado) e
+  Escala R$ 249,90. Assinatura mensal, sem fidelidade.
+- `PAYMENTS_MOCK=1` só funciona fora de produção; ativa a conta na hora.
+- Sem `RESEND_API_KEY`, links são logados no console e `devLink` aparece no JSON
+  apenas em desenvolvimento.
+- `data/` é o banco local e está no `.gitignore`.
+- A API do tenant devolve `401` (chave), `402` (assinatura inativa) e cabeçalhos CORS.
+- Runbook completo: `docs/SAAS.md`.

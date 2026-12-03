@@ -1,0 +1,111 @@
+name: Release On Main
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Create GitHub Release And Tag
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Cache node_modules
+        id: cache
+        uses: actions/cache@v6
+        with:
+          path: node_modules
+          key: ${{ runner.os }}-${{ runner.arch }}-node-${{ hashFiles('package-lock.json') }}
+
+      - name: Install dependencies
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: npm ci
+
+      - name: Get latest release
+        uses: actions/github-script@v9
+        id: latest_release
+        with:
+          script: |
+            async function resolveFromSha(refName) {
+              try {
+                const ref = await github.rest.git.getRef({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  ref: `tags/${refName}`,
+                });
+                if (ref.data.object.type === 'commit') {
+                  return ref.data.object.sha;
+                }
+                const tag = await github.rest.git.getTag({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  tag_sha: ref.data.object.sha,
+                });
+                return tag.data.object.sha;
+              } catch {
+                return refName;
+              }
+            }
+
+            try {
+              const release = await github.rest.repos.getLatestRelease({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+              });
+              core.setOutput('tag', release.data.tag_name);
+              core.setOutput('from', await resolveFromSha(release.data.tag_name));
+            } catch (error) {
+              const packageJson = require('./package.json');
+              core.warning(`No GitHub release found; using package.json version ${packageJson.version}`);
+              core.setOutput('tag', `v${packageJson.version}`);
+              core.setOutput('from', '');
+            }
+
+      - name: Calculate release version
+        id: version
+        env:
+          CURRENT_TAG: ${{ steps.latest_release.outputs.tag }}
+          FROM: ${{ steps.latest_release.outputs.from }}
+        run: |
+          if [ -z "$FROM" ]; then
+            echo "tag=$(npm run --silent version:next -- "$CURRENT_TAG")" >> "$GITHUB_OUTPUT"
+            echo "type=$(npm run --silent version:next -- "$CURRENT_TAG" --releaseType)" >> "$GITHUB_OUTPUT"
+          else
+            echo "tag=$(npm run --silent version:next -- "$CURRENT_TAG" --from "$FROM")" >> "$GITHUB_OUTPUT"
+            echo "type=$(npm run --silent version:next -- "$CURRENT_TAG" --from "$FROM" --releaseType)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Verify package.json version
+        if: steps.version.outputs.type != 'none'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          current=$(node -p 'require("./package.json").version')
+          if [ "$current" != "$TAG" ]; then
+            echo "::warning::package.json version $current does not match release $TAG; the preview workflow may not have committed the bump"
+          fi
+
+      - name: Create GitHub release
+        if: steps.version.outputs.type != 'none'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.version.outputs.tag }}
+        run: gh release create "$TAG" --target "$GITHUB_SHA" --generate-notes --title "$TAG"

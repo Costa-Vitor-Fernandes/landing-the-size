@@ -1,10 +1,12 @@
-
-import '@/styles/globals.css'
-import type { AppProps } from 'next/app'
-import Script from 'next/script'
+import "@fontsource-variable/inter";
+import "@fontsource-variable/overpass";
+import "@/styles/globals.css";
+import type { AppProps } from "next/app";
 
 export default function App({ Component, pageProps }: AppProps) {
-  return <>
-  <Component {...pageProps} />
-  </>
+  return (
+    <div className="font-sans">
+      <Component {...pageProps} />
+    </div>
+  );
 }
