@@ -131,6 +131,9 @@ via JSON-LD, Open Graph, breadcrumb e seletores comuns, abre o provador em modal
 funciona com navegação SPA. Overrides opcionais: `data-category`, `data-image`,
 `data-product-id`, `data-target`, `data-position`.
 
+As tabelas retornadas incluem valores fixos e faixas normalizadas em
+`sizes[].measures` (ver [`docs/MEASUREMENTS.md`](MEASUREMENTS.md)).
+
 O endpoint público não exige a chave privada e retorna apenas dados de catálogo;
 não retorna e-mail, chave de API ou cobrança. Guia completo: [`docs/EMBED.md`](EMBED.md).
 
@@ -251,6 +254,7 @@ com a URL pública.
 | GET | `/api/checkout/pix/status` | cookie de checkout/sessão | consulta/ativa Pix |
 | GET | `/api/public/:slug` | pública | configuração pública da marca |
 | GET | `/api/embed/:slug` | pública | script de embed por marca |
+| POST | `/api/import/table` | sessão | importa CSV/texto/PDF |
 | POST | `/api/auth/request-link` | pública + rate limit | envia link mágico |
 | GET | `/api/auth/verify?token=` | token | consome link e cria sessão |
 | POST | `/api/auth/logout` | sessão | encerra sessão |

@@ -107,7 +107,19 @@ Resposta resumida:
       "name": "Camisetas básicas",
       "category": "Blusa / Camiseta",
       "columns": ["Busto", "Cintura", "Quadril"],
-      "sizes": [{ "name": "M", "values": ["94", "76", "102"] }]
+      "columnModes": { "Busto": "fixed", "Cintura": "range", "Quadril": "fixed" },
+      "unit": "cm",
+      "sizes": [
+        {
+          "name": "M",
+          "values": ["96", "76-80", "102"],
+          "measures": [
+            { "kind": "fixed", "value": 96 },
+            { "kind": "range", "min": 76, "max": 80 },
+            { "kind": "fixed", "value": 102 }
+          ]
+        }
+      ]
     }
   ]
 }

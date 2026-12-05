@@ -5,8 +5,11 @@ import { createHmac } from "node:crypto";
 import { PLANS, formatBRL, getPlan, isPlanId } from "../lib/plans";
 import {
   cleanStoreUrl,
+  displayMeasurementValue,
   isValidEmail,
+  normalizeTableBody,
   parseMeasurementCsv,
+  parseMeasurementValue,
   validateTableInput,
 } from "../lib/validation";
 import { verifyWebhookSignature } from "../lib/mercadopago";
@@ -14,6 +17,7 @@ import { hasAccess, nextPixPeriodEnd } from "../lib/subscription";
 import { safeNextPath } from "../lib/auth";
 import { toPostgresPlaceholders } from "../lib/db";
 import { makeAccountSlug, slugify } from "../lib/slug";
+import { parseMeasurementText } from "../lib/tableImport";
 import type { Account } from "../lib/repo";
 
 function account(overrides: Partial<Account>): Account {
@@ -155,4 +159,81 @@ test("slug de marca é estável, sem acentos e único pelo id", () => {
     "atelie-mare-123456"
   );
   assert.equal(makeAccountSlug("  ", "abcdef12"), "loja-abcdef");
+});
+
+test("medida aceita valor fixo, faixa e limites abertos", () => {
+  const fixed = parseMeasurementValue("80");
+  assert.equal(fixed.ok, true);
+  if (fixed.ok) assert.deepEqual(fixed.value.value, { kind: "fixed", value: 80 });
+
+  const range = parseMeasurementValue("75 a 80");
+  assert.equal(range.ok, true);
+  if (range.ok) assert.equal(range.value.display, "75-80");
+
+  const reversed = parseMeasurementValue("80-75");
+  assert.equal(reversed.ok, true);
+  if (reversed.ok) {
+    assert.equal(reversed.value.value?.kind, "range");
+    assert.equal(reversed.value.value?.min, 75);
+    assert.equal(reversed.value.value?.max, 80);
+  }
+
+  const max = parseMeasurementValue("até 80");
+  assert.equal(max.ok, true);
+  if (max.ok) assert.equal(displayMeasurementValue(max.value.value), "até 80");
+
+  const min = parseMeasurementValue("80+");
+  assert.equal(min.ok, true);
+  if (min.ok) assert.equal(displayMeasurementValue(min.value.value), "80+");
+
+  assert.equal(parseMeasurementValue("abc").ok, false);
+});
+
+test("tabela normaliza medidas antigas e novas para o app", () => {
+  const oldBody = normalizeTableBody({
+    columns: ["Busto", "Cintura"],
+    sizes: [{ name: "P", values: ["88", "70-74"] }],
+  });
+  assert.equal(oldBody.version, 2);
+  assert.equal(oldBody.columnModes?.Cintura, "range");
+  assert.deepEqual(oldBody.sizes[0].measures, [
+    { kind: "fixed", value: 88 },
+    { kind: "range", min: 70, max: 74 },
+  ]);
+
+  const parsed = validateTableInput({
+    name: "Tabela",
+    category: "Blusa / Camiseta",
+    columns: ["Busto", "Cintura"],
+    columnModes: { Busto: "fixed", Cintura: "range" },
+    sizes: [{ name: "P", values: ["88", "70-74"] }],
+  });
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    assert.equal(parsed.value.body.columnModes?.Cintura, "range");
+    assert.equal(parsed.value.body.sizes[0].measures?.[1]?.kind, "range");
+  }
+});
+
+test("importa texto com tamanhos em linhas e em colunas", () => {
+  const rows = parseMeasurementText(
+    "Tamanho;Busto;Cintura\nP;88;70-74\nM;94;76-80",
+    "Blusa / Camiseta"
+  );
+  assert.equal(rows.ok, true);
+  if (rows.ok) {
+    assert.deepEqual(rows.value.body.columns, ["Busto", "Cintura"]);
+    assert.equal(rows.value.body.sizes.length, 2);
+    assert.equal(rows.value.body.sizes[0].measures?.[1]?.kind, "range");
+  }
+
+  const columns = parseMeasurementText(
+    "Tamanho P M\nBusto 88 94\nCintura 70-74 76-80",
+    "Blusa / Camiseta"
+  );
+  assert.equal(columns.ok, true);
+  if (columns.ok) {
+    assert.deepEqual(columns.value.body.sizes.map((size) => size.name), ["P", "M"]);
+    assert.equal(columns.value.body.sizes[1].measures?.[1]?.kind, "range");
+  }
 });
