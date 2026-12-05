@@ -1,7 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Icon } from "./Icons";
-import type { MeasurementTable, MeasurementTableBody } from "@/lib/repo";
-import { MEASUREMENT_TEMPLATES, MAX_TABLE_COLUMNS, MAX_TABLE_SIZES } from "@/lib/validation";
+import type { MeasurementKind, MeasurementTable, MeasurementTableBody } from "@/lib/repo";
+import {
+  MEASUREMENT_TEMPLATES,
+  MAX_TABLE_COLUMNS,
+  MAX_TABLE_SIZES,
+  inferColumnModes,
+} from "@/lib/validation";
 
 type SizeRow = { name: string; values: string[] };
 
@@ -12,12 +17,22 @@ function emptySizes(columnCount: number): SizeRow[] {
   }));
 }
 
-function fromBody(body: MeasurementTableBody): { columns: string[]; sizes: SizeRow[] } {
+function fromBody(body: MeasurementTableBody): {
+  columns: string[];
+  sizes: SizeRow[];
+  modes: MeasurementKind[];
+} {
+  const columns = body.columns.length
+    ? body.columns
+    : MEASUREMENT_TEMPLATES["Blusa / Camiseta"];
+  const sizes = body.sizes.length
+    ? body.sizes.map((size) => ({ name: size.name, values: [...size.values] }))
+    : emptySizes(columns.length);
+  const inferred = inferColumnModes(columns, body.sizes);
   return {
-    columns: body.columns.length ? body.columns : MEASUREMENT_TEMPLATES["Blusa / Camiseta"],
-    sizes: body.sizes.length
-      ? body.sizes.map((size) => ({ name: size.name, values: [...size.values] }))
-      : emptySizes(body.columns.length || MEASUREMENT_TEMPLATES["Blusa / Camiseta"].length),
+    columns,
+    sizes,
+    modes: columns.map((column) => body.columnModes?.[column] || inferred[column] || "fixed"),
   };
 }
 
@@ -37,6 +52,9 @@ export function MeasurementEditor({
         : {
             columns: [...MEASUREMENT_TEMPLATES["Blusa / Camiseta"]],
             sizes: emptySizes(MEASUREMENT_TEMPLATES["Blusa / Camiseta"].length),
+            modes: MEASUREMENT_TEMPLATES["Blusa / Camiseta"].map(
+              () => "fixed" as MeasurementKind
+            ),
           },
     [initial]
   );
@@ -45,10 +63,14 @@ export function MeasurementEditor({
   const [category, setCategory] = useState(initial?.category ?? "Blusa / Camiseta");
   const [columns, setColumns] = useState<string[]>(start.columns);
   const [sizes, setSizes] = useState<SizeRow[]>(start.sizes);
+  const [modes, setModes] = useState<MeasurementKind[]>(start.modes);
   const [csv, setCsv] = useState("");
   const [showCsv, setShowCsv] = useState(false);
   const [error, setError] = useState("");
+  const [importNotice, setImportNotice] = useState("");
+  const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const categories = Object.keys(MEASUREMENT_TEMPLATES);
 
@@ -56,7 +78,11 @@ export function MeasurementEditor({
     const template = MEASUREMENT_TEMPLATES[nextCategory] || [];
     setCategory(nextCategory);
     if (template.length === 0) return;
+    const currentModes = Object.fromEntries(
+      columns.map((column, index) => [column, modes[index] || "fixed"])
+    );
     setColumns(template);
+    setModes(template.map((column) => currentModes[column] || "fixed"));
     setSizes((current) =>
       (current.length ? current : emptySizes(template.length)).map((size) => ({
         name: size.name,
@@ -72,12 +98,14 @@ export function MeasurementEditor({
   function addColumn() {
     if (columns.length >= MAX_TABLE_COLUMNS) return;
     setColumns((current) => [...current, ""]);
+    setModes((current) => [...current, "fixed"]);
     setSizes((current) => current.map((size) => ({ ...size, values: [...size.values, ""] })));
   }
 
   function removeColumn(index: number) {
     if (columns.length <= 1) return;
     setColumns((current) => current.filter((_, i) => i !== index));
+    setModes((current) => current.filter((_, i) => i !== index));
     setSizes((current) =>
       current.map((size) => ({ ...size, values: size.values.filter((_, i) => i !== index) }))
     );
@@ -130,7 +158,124 @@ export function MeasurementEditor({
     }
     setColumns(header);
     setSizes(parsedSizes.map((size) => ({ name: size.name, values: header.map((_, i) => size.values[i] ?? "") })));
+    setModes(header.map((_, index) => {
+      const hasRange = parsedSizes.some((size) => /[-–—~]|\ba\b|até|ate/i.test(size.values[index] || ""));
+      return hasRange ? "range" : "fixed";
+    }));
     setShowCsv(false);
+  }
+
+  function applyImportedBody(body: MeasurementTableBody, filename: string) {
+    const nextColumns = body.columns.length ? body.columns : columns;
+    setColumns(nextColumns);
+    setSizes(
+      body.sizes.length
+        ? body.sizes.map((size) => ({ name: size.name, values: [...size.values] }))
+        : sizes
+    );
+    setModes(nextColumns.map((column) => body.columnModes?.[column] || "fixed"));
+    if (!name.trim()) setName(filename.replace(/\.[^.]+$/, "").slice(0, 80));
+    setImportNotice(
+      `${body.sizes.length} ${body.sizes.length === 1 ? "tamanho" : "tamanhos"} e ${
+        body.columns.length
+      } ${body.columns.length === 1 ? "medida" : "medidas"} importados. Revise antes de salvar.`
+    );
+  }
+
+  function loadTesseract(): Promise<any> {
+    const win = window as typeof window & {
+      Tesseract?: any;
+      __usizeTesseractPromise?: Promise<any>;
+    };
+    if (win.Tesseract) return Promise.resolve(win.Tesseract);
+    if (win.__usizeTesseractPromise) return win.__usizeTesseractPromise;
+
+    win.__usizeTesseractPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js";
+      script.async = true;
+      script.onload = () => resolve(win.Tesseract);
+      script.onerror = () =>
+        reject(new Error("Não foi possível carregar o OCR. Use CSV/PDF ou cole o texto."));
+      document.head.appendChild(script);
+    });
+    return win.__usizeTesseractPromise;
+  }
+
+  async function fileToBase64(file: File): Promise<string> {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    const chunk = 0x8000;
+    for (let index = 0; index < bytes.length; index += chunk) {
+      const slice = bytes.subarray(index, index + chunk);
+      for (let offset = 0; offset < slice.length; offset += 1) {
+        binary += String.fromCharCode(slice[offset]);
+      }
+    }
+    return btoa(binary);
+  }
+
+  async function importFile(file: File) {
+    if (file.size > 8 * 1024 * 1024) {
+      setError("Arquivo muito grande. Use até 8 MB.");
+      return;
+    }
+
+    setImporting(true);
+    setError("");
+    setImportNotice("Lendo arquivo…");
+    try {
+      let payload: {
+        kind: "csv" | "text" | "pdf";
+        text?: string;
+        dataBase64?: string;
+        category: string;
+      };
+
+      if (file.type.startsWith("image/")) {
+        setImportNotice("Lendo imagem com OCR… isso pode levar alguns segundos.");
+        const Tesseract = await loadTesseract();
+        const worker = await Tesseract.createWorker("por+eng", 1, {
+          logger: (message: { status?: string; progress?: number }) => {
+            if (message.status === "recognizing text") {
+              setImportNotice(`Lendo imagem… ${Math.round((message.progress || 0) * 100)}%`);
+            }
+          },
+        });
+        try {
+          const result = await worker.recognize(file);
+          payload = { kind: "text", text: result.data.text, category };
+        } finally {
+          await worker.terminate();
+        }
+      } else if (file.type === "application/pdf" || /\.pdf$/i.test(file.name)) {
+        setImportNotice("Extraindo texto do PDF…");
+        payload = { kind: "pdf", dataBase64: await fileToBase64(file), category };
+      } else {
+        payload = { kind: "csv", text: await file.text(), category };
+      }
+
+      const response = await fetch("/api/import/table", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        body?: MeasurementTableBody;
+        error?: string;
+      };
+      if (!response.ok || !data.body) {
+        setError(data.error || "Não foi possível importar o arquivo.");
+        setImportNotice("");
+        return;
+      }
+      applyImportedBody(data.body, file.name);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Falha ao importar o arquivo.");
+      setImportNotice("");
+    } finally {
+      setImporting(false);
+    }
   }
 
   async function handleSubmit(event: React.FormEvent) {
@@ -138,10 +283,13 @@ export function MeasurementEditor({
     setError("");
     setSaving(true);
     try {
+      const columnModes = Object.fromEntries(
+        columns.map((column, index) => [column, modes[index] || "fixed"])
+      );
       const response = await fetch(initial ? `/api/tables/${initial.id}` : "/api/tables", {
         method: initial ? "PUT" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, category, columns, sizes }),
+        body: JSON.stringify({ name, category, columns, sizes, columnModes }),
       });
       const data = (await response.json()) as { table?: MeasurementTable; error?: string };
       if (!response.ok || !data.table) {
@@ -254,6 +402,21 @@ export function MeasurementEditor({
                       <Icon name="close" className="h-3 w-3" />
                     </button>
                   </div>
+                  <select
+                    value={modes[index] || "fixed"}
+                    onChange={(event) =>
+                      setModes((current) =>
+                        current.map((mode, i) =>
+                          i === index ? (event.target.value as MeasurementKind) : mode
+                        )
+                      )
+                    }
+                    aria-label={`Formato de ${column || "medida"}`}
+                    className="mt-1 w-full rounded-md border border-ink/8 bg-white/70 px-1 py-0.5 text-[10px] font-semibold text-ink/45 outline-none focus:border-ink/30"
+                  >
+                    <option value="fixed">Valor fixo</option>
+                    <option value="range">Faixa / limiar</option>
+                  </select>
                 </th>
               ))}
               <th className="w-9 border-b border-l border-ink/10" />
@@ -278,11 +441,16 @@ export function MeasurementEditor({
                   <td key={columnIndex} className="border-b border-l border-ink/8 p-1.5">
                     <input
                       type="text"
-                      inputMode="decimal"
+                      inputMode={modes[columnIndex] === "range" ? "text" : "decimal"}
                       maxLength={12}
                       value={size.values[columnIndex] ?? ""}
                       onChange={(event) => updateValue(sizeIndex, columnIndex, event.target.value)}
-                      placeholder="cm"
+                      placeholder={modes[columnIndex] === "range" ? "75-80" : "cm"}
+                      title={
+                        modes[columnIndex] === "range"
+                          ? "Aceita 75-80, até 80 ou 80+"
+                          : "Aceita 80 ou 75-80"
+                      }
                       aria-label={`${column || "Medida"} do tamanho ${size.name || sizeIndex + 1}`}
                       className="min-h-[38px] w-full rounded-md border border-transparent bg-transparent px-2 text-center text-sm outline-none transition focus:border-ink/20 focus:bg-white"
                     />
@@ -305,6 +473,14 @@ export function MeasurementEditor({
         </table>
       </div>
 
+      <p className="mt-2 text-[11px] leading-5 text-ink/40">
+        Cada medida aceita um valor fixo (<strong className="text-ink/60">80</strong>) ou um
+        limiar (<strong className="text-ink/60">75-80</strong>,{" "}
+        <strong className="text-ink/60">até 80</strong>,{" "}
+        <strong className="text-ink/60">80+</strong>). O app recebe os dois formatos
+        normalizados.
+      </p>
+
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
@@ -324,13 +500,37 @@ export function MeasurementEditor({
           <Icon name="plus" className="h-3.5 w-3.5" />
           Adicionar medida
         </button>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept=".csv,.txt,.pdf,image/png,image/jpeg,image/webp"
+          className="hidden"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void importFile(file);
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
+          disabled={importing}
+          className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 px-3 py-1.5 text-xs font-semibold text-ink/65 hover:border-ink/35 hover:text-ink disabled:opacity-40"
+        >
+          {importing ? (
+            <Icon name="loader" className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Icon name="upload" className="h-3.5 w-3.5" />
+          )}
+          {importing ? "Importando…" : "Importar arquivo"}
+        </button>
         <button
           type="button"
           onClick={() => setShowCsv((value) => !value)}
           className="ml-auto inline-flex items-center gap-1.5 text-xs font-semibold text-ink/45 underline decoration-ink/20 underline-offset-2 hover:text-ink"
         >
           <Icon name="upload" className="h-3.5 w-3.5" />
-          Importar CSV
+          Colar CSV
         </button>
       </div>
 
@@ -364,6 +564,13 @@ export function MeasurementEditor({
             </button>
           </div>
         </div>
+      ) : null}
+
+      {importNotice ? (
+        <p className="mt-4 flex items-start gap-2 rounded-xl bg-moss/10 p-3 text-sm text-moss">
+          <Icon name="check" className="mt-0.5 h-4 w-4 shrink-0" />
+          {importNotice}
+        </p>
       ) : null}
 
       {error ? (

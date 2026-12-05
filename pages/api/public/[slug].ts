@@ -59,6 +59,8 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
       name: table.name,
       category: table.category,
       columns: table.columns,
+      columnModes: table.columnModes,
+      unit: table.unit || "cm",
       sizes: table.sizes,
       updatedAt: table.updatedAt,
     })),

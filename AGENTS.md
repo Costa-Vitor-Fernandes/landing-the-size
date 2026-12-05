@@ -41,6 +41,7 @@ pages/
     tenant/me.ts                API pública por X-Api-Key
     public/[slug].ts            configuração pública da marca
     embed/[slug].ts             script de embed por marca
+    import/table.ts             importa CSV/texto/PDF
     webhooks/mercadopago.ts     sincronização + validação HMAC
     sendEmail.tsx               contato LGPD
 components/
@@ -54,12 +55,15 @@ lib/
   mercadopago.ts    SDK oficial, preapproval, Pix, pagamentos e webhook
   embed.ts          gerador do script de embed por marca
   slug.ts           slug público da marca
+  tableImport.ts    parser de CSV/texto/PDF para tabelas
+  pdfText.ts        extração de texto de PDF (unpdf)
   subscription.ts   hasAccess, sync, cancelamento, mock
   email.ts          templates Resend
   validation.ts     validação, CSV e sanitização
   page-auth.ts      guarda de SSR do painel
 docs/SAAS.md        operação, configuração e runbook
 docs/EMBED.md       guia de instalação por plataforma
+docs/MEASUREMENTS.md modelo de medidas, faixas e importação
 scripts/            CI, versionamento e ignore-build da Vercel
 .github/workflows/  validação de PR, versão e release
 ```
@@ -72,6 +76,10 @@ scripts/            CI, versionamento e ignore-build da Vercel
 - Webhook sempre reconsulta o recurso no Mercado Pago; nunca confiar no corpo.
 - Sessão e checkout usam cookies HttpOnly; não expor token no cliente.
 - Links mágicos: hash SHA-256 no banco, uso único, 20 minutos.
+- Medidas aceitam valor fixo (`80`) ou faixa (`75-80`, `até 80`, `80+`); o app
+  deve consumir `sizes[].measures`, nunca só `values`.
+- Importação de tabelas é sempre revisada no editor; CSV/texto, PDF (`unpdf`) e
+  imagem (OCR no navegador) convergem para o mesmo modelo canônico.
 - Formulários precisam de consentimento LGPD e link para a política.
 - Não armazenar dados de cartão; o checkout é do Mercado Pago.
 - Manter SEO/Open Graph/canonical na landing e `noindex` no painel/checkout.
@@ -105,6 +113,7 @@ CONTACT_EMAIL=
 - `npm test` — testes de planos, validação, webhook, acesso e repositório
 - `npm run version:next` — cálculo de versão do CI
 - `npm run smoke:prod` — checa health e rotas da produção
+- `npm run test:e2e -- URL` — E2E do editor de medidas (Playwright)
 
 ## CI
 

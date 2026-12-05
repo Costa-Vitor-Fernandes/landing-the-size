@@ -39,12 +39,25 @@ npm run typecheck # TypeScript
 npm test        # testes unitários (tsx + node:test)
 npm run version:next # versão usada pelo CI
 npm run smoke:prod  # checa saúde e rotas da produção
+npm run test:e2e -- URL # E2E do editor (Playwright + Chromium)
 ```
+
+O E2E de medidas usa o preview com `PAYMENTS_MOCK=1`:
+
+```bash
+npm run test:e2e -- https://seu-preview.vercel.app
+```
+
+Ele ativa uma conta de teste, cria uma tabela com valor fixo e faixa, valida a
+persistência via API e importa um CSV pela interface.
 
 ## Documentação
 
 O guia de pagamentos, provisionamento, API, runbook e checklist de produção está
 em [`docs/SAAS.md`](docs/SAAS.md).
+
+- [`docs/EMBED.md`](docs/EMBED.md) — instalação por plataforma
+- [`docs/MEASUREMENTS.md`](docs/MEASUREMENTS.md) — valores fixos, faixas e importação
 
 ## CI
 

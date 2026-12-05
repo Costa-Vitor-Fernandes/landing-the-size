@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { ensureSchema, getDb } from "./db";
 import type { PlanId } from "./plans";
 import { makeAccountSlug } from "./slug";
+import { normalizeTableBody } from "./validation";
 
 export type AccountStatus = "pending" | "active" | "past_due" | "paused" | "canceled";
 
@@ -27,14 +28,27 @@ export interface Account {
   updatedAt: string;
 }
 
+export type MeasurementKind = "fixed" | "range";
+
+export interface MeasurementValue {
+  kind: MeasurementKind;
+  value?: number;
+  min?: number | null;
+  max?: number | null;
+}
+
 export interface MeasurementSize {
   name: string;
   values: string[];
+  measures?: (MeasurementValue | null)[];
 }
 
 export interface MeasurementTableBody {
   columns: string[];
   sizes: MeasurementSize[];
+  columnModes?: Record<string, MeasurementKind>;
+  version?: 2;
+  unit?: "cm";
 }
 
 export interface MeasurementTable extends MeasurementTableBody {
@@ -87,7 +101,7 @@ function toAccount(row: Row): Account {
 function toTable(row: Row): MeasurementTable {
   let body: MeasurementTableBody = { columns: [], sizes: [] };
   try {
-    body = JSON.parse(text(row.body)) as MeasurementTableBody;
+    body = normalizeTableBody(JSON.parse(text(row.body)) as MeasurementTableBody);
   } catch {
     // A linha corrompida continua listada, mas sem dados.
   }
@@ -96,8 +110,11 @@ function toTable(row: Row): MeasurementTable {
     accountId: text(row.account_id),
     name: text(row.name),
     category: text(row.category),
-    columns: Array.isArray(body.columns) ? body.columns : [],
-    sizes: Array.isArray(body.sizes) ? body.sizes : [],
+    columns: body.columns,
+    sizes: body.sizes,
+    columnModes: body.columnModes,
+    version: body.version,
+    unit: body.unit,
     createdAt: text(row.created_at),
     updatedAt: text(row.updated_at),
   };
