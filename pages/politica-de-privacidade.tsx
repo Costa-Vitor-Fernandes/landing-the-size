@@ -99,7 +99,9 @@ export default function PoliticaDePrivacidade() {
               Usamos cookies estritamente necessários para manter você conectado ao
               painel e concluir o checkout. São cookies HttpOnly, com atributo Secure em
               produção. Não usamos cookies de publicidade nem rastreadores de terceiros
-              no painel.
+              para perfilamento no painel. Para entender o uso do site e o desempenho das páginas,
+              usamos métricas agregadas e anônimas do Vercel Analytics e Speed Insights,
+              que não usam cookies nem identificam visitantes individualmente.
             </p>
           </section>
 
