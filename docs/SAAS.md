@@ -358,9 +358,28 @@ antiga se recuperasse. Contas `canceled` podem assinar de novo normalmente.
 - [ ] Teste de Pix real (QR + webhook/polling) e expiração
 - [ ] Teste de cancelamento e de falha de pagamento (cartão recusado)
 - [ ] Backup/export do Neon agendado
+- [ ] Web Analytics e Speed Insights habilitados no painel da Vercel
 - [ ] Política de privacidade e termos revisados juridicamente
 
-## 12. Limitações conhecidas
+## 12. Observabilidade
+
+O site usa Vercel Web Analytics (pageviews, referrers e rotas) e Speed Insights
+(Core Web Vitals), carregados em `pages/_app.tsx` apenas com `NODE_ENV=production`.
+Ambos são cookieless e não identificam visitantes, então não exigem banner de
+consentimento; a política de privacidade cita as métricas na seção de cookies.
+
+Para ativar:
+
+1. No projeto da Vercel, abra **Analytics** e clique em **Enable** (Web Analytics).
+2. Abra **Speed Insights** e clique em **Enable**.
+3. Faça um deploy novo — as telas de dados só aparecem depois do primeiro acesso.
+
+Os eventos aparecem em `/api/health` também: `npm run smoke:prod` valida a rota.
+Nada precisa ser configurado em variáveis de ambiente. Para acompanhar erros de
+runtime (além de visitas e performance), o próximo passo seria Sentry; ainda não
+está instalado.
+
+## 13. Limitações conhecidas
 
 - O link mágico é a única forma de acesso; não há senha nem 2FA.
 - Pix é avulso (30 dias) e não renova automaticamente; o cartão é a única recorrência.
